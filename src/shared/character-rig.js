@@ -61,6 +61,11 @@
     const eye = def.eyes || [230, 210, 160, 255];
     const hasCloak = def.cloak !== false;
     const cl = B.cloakLen;
+    // Optionale Ausrüstung: offenes Haar statt Kapuze, Rüstungsteile
+    const bare = def.head === 'bare';
+    const A = def.armor || {};
+    const RA = R.armor || R.tunic;
+    const RH = R.hair || 'hairBlond';
 
     const leg = (hx, sL, side, bias) => {
       const lift = Math.max(0, -sL) * 2.5;
@@ -81,7 +86,18 @@
 
     const torso = (w, front) => {
       S.fillPoly([[cx - w, sh], [cx + w, sh], [cx + w - 1, hip + 1], [cx - w + 1, hip + 1]], R.tunic);
-      if (front && dir === 'down') {
+      if (front && dir === 'down' && A.emblem) {
+        // Brustpanzer: Mittelgrat + rundes Ornament
+        for (let y = sh + 1; y < hip - 3; y++) S.shift(cx, y, R.tunic, 1);
+        const ey = sh + 6.5, hi = Palette.color(R.guard, 4), lo = Palette.color(R.guard, 2);
+        for (let a = 0; a < 360; a += 20) {
+          const px = cx + Math.cos(a * DEG) * 2.6, py = ey + Math.sin(a * DEG) * 2.4;
+          S.set(px, py, a > 180 ? hi : lo);
+        }
+        S.set(cx, ey, Palette.color(R.guard, 6));
+        // Brustplattenkante
+        for (let x = -w + 1; x <= w - 1; x++) S.shift(cx + x, sh + 3 + Math.round(Math.abs(x) * 0.3), R.tunic, -1);
+      } else if (front && dir === 'down') {
         // Brustriemen
         S.line(cx - w + 1, sh + 1, cx + w - 2, hip - 3, Palette.color(R.belt, 1));
         S.line(cx - w + 2, sh + 1, cx + w - 1, hip - 3, Palette.color(R.belt, 3));
@@ -89,9 +105,82 @@
       // Gürtel + Schnalle
       S.fillRect(cx - w + 0.5, hip - 3, (w - 0.5) * 2, 2, R.belt, { shade: 'bevel', index: 2 });
       if (dir !== 'up') S.fillRect(cx + (dir === 'side' ? 2 : -1), hip - 3, 2, 2, R.guard, { index: 5 });
-      // Waffenrock unter dem Gürtel
-      S.fillPoly([[cx - w + 0.5, hip - 1], [cx + w - 0.5, hip - 1], [cx + w + 0.5, hip + 4], [cx - w - 0.5, hip + 4]], R.tunic, { bias: -1 });
+      if (A.tassets) {
+        // Plattenrock: Streifen mit dunklen Fugen und hellem Saum
+        S.fillPoly([[cx - w + 0.5, hip - 1], [cx + w - 0.5, hip - 1], [cx + w + 1, hip + 6], [cx - w - 1, hip + 6]], RA, { bias: -1 });
+        for (let x = Math.round(cx - w) + 2; x < cx + w; x += 3) for (let y = Math.round(hip); y <= hip + 6; y++) S.shift(x, y, RA, -2);
+        for (let x = Math.round(cx - w - 1); x <= cx + w + 1; x++) S.shift(x, Math.round(hip + 5), RA, 1);
+      } else {
+        // Waffenrock unter dem Gürtel
+        S.fillPoly([[cx - w + 0.5, hip - 1], [cx + w - 0.5, hip - 1], [cx + w + 0.5, hip + 4], [cx - w - 0.5, hip + 4]], R.tunic, { bias: -1 });
+      }
     };
+
+    /** Schulterplatten (statt Kapuzenkragen), zweilagig mit Nietenpunkt. */
+    const pauldron = (x, y, mirror) => {
+      S.fillEllipse(x, y + 2.4, 3.2, 2.6, RA, { bias: -1 });
+      S.fillEllipse(x, y, 3.9, 3.1, RA, { contrast: 1.3 });
+      for (let k = -3; k <= 3; k++) S.shift(x + k, Math.round(y + 2.2 - Math.abs(k) * 0.25), RA, -2);
+      S.set(x + (mirror ? 1 : -1), y - 0.5, Palette.color(R.guard, 5));
+    };
+    const shoulders = (face) => {
+      if (A.gorget) {
+        if (face === 'side') S.fillEllipse(cx + 0.5, sh + 0.5, 2.8, 1.7, RA);
+        else S.fillCapsule(cx - 3, sh + 0.5, cx + 3, sh + 0.5, 1.7, 1.7, RA);
+      }
+      if (!A.pauldrons) return;
+      if (face === 'side') pauldron(cx - 0.5, sh + 2, false);
+      else { pauldron(cx - B.shoulder + 0.5, sh + 1.5, false); pauldron(cx + B.shoulder - 0.5, sh + 1.5, true); }
+    };
+
+    /** Offenes, lockiges Haar ohne Kapuze. */
+    const hairRamp = Palette.ramp(RH);
+    const isHair = (x, y) => {
+      const c = S.get(x, y);
+      return c[3] && hairRamp.some((h) => h[0] === c[0] && h[1] === c[1] && h[2] === c[2]);
+    };
+    const bareHead = (face) => {
+      const ccx = Math.round(cx);
+      if (face === 'down') {
+        S.fillEllipse(cx, head + 0.8, B.headR, B.headR - 0.5, RH);                // Haar hinten
+        S.fillEllipse(cx, head + 1.4, 4.4, 4.9, R.skin);                          // Gesicht
+        S.set(cx - 5, head + 2, Palette.color(R.skin, 3)); S.set(cx + 5, head + 2, Palette.color(R.skin, 4)); // Ohren
+        S.fillEllipse(cx, head - 2.6, 5.2, 2.8, RH);                              // Schopf
+        S.fillEllipse(cx - 2.5, head - 0.6, 1.4, 1.1, RH);                        // Stirnlocken
+        S.fillEllipse(cx + 2, head - 0.9, 1.2, 1, RH);
+        for (let x = -3; x <= 3; x++) S.shift(cx + x, head + 0.6, R.skin, -2);    // Schatten unter dem Haar
+        S.set(cx - 2, head + 2, eye); S.set(cx + 2, head + 2, eye);
+        S.set(cx - 2, head + 3, Palette.darken(eye, 0.45)); S.set(cx + 2, head + 3, Palette.darken(eye, 0.45));
+        S.set(cx, head + 4.6, Palette.color(R.skin, 2));                          // Mund
+      } else if (face === 'side') {
+        S.fillEllipse(cx - 1, head + 0.5, B.headR - 0.5, B.headR - 0.3, RH);
+        S.fillCapsule(cx - 3, head + 2, cx - 3.5, head + 5.5, 2.4, 1.8, RH);      // Nacken
+        S.fillEllipse(cx + 2.6, head + 1.6, 3.4, 4.6, R.skin);
+        S.set(cx + 6, head + 2.5, Palette.color(R.skin, 4));                      // Nase
+        S.fillEllipse(cx - 0.5, head - 2.5, 5, 3, RH);
+        S.fillEllipse(cx + 3.5, head - 1, 1.6, 1.2, RH);                          // Stirnlocke
+        S.fillEllipse(cx - 0.3, head + 1.8, 1.1, 1.4, R.skin, { bias: -1 });      // Ohr
+        S.set(cx + 4, head + 2, eye);
+        S.set(cx + 4, head + 3, Palette.darken(eye, 0.45));
+      } else {
+        S.fillEllipse(cx, head, B.headR + 0.2, B.headR, RH);
+        S.fillCapsule(cx, head + 3, cx, head + 5.5, 3.2, 2.4, RH);
+        S.set(cx - 6.5, head + 1.5, Palette.color(R.skin, 3)); S.set(cx + 6.5, head + 1.5, Palette.color(R.skin, 4));
+      }
+      // Locken: Muster aus hellen und dunklen Pixeln, nur auf Haarpixeln
+      for (let y = Math.floor(head - B.headR - 2); y <= head + B.headR + 2; y++) {
+        for (let x = ccx - 9; x <= ccx + 9; x++) {
+          if (!isHair(x, y)) continue;
+          // Wellenmuster: versetzte Bögen statt gleichmäßiger Punkte
+          const k = (((x * 2 + y * 3 + ((y >> 1) & 1) * 2) % 9) + 9) % 9;
+          if (k === 0) S.shift(x, y, RH, -2);
+          else if (k === 1) S.shift(x, y, RH, -1);
+          else if (k === 5) S.shift(x, y, RH, 1);
+        }
+      }
+    };
+    const headPart = (face) => (bare ? bareHead(face) : hoodHead(face));
+    const collar = (xL, xR, sideShift, face) => (bare ? shoulders(face) : mantle(xL, xR, sideShift));
 
     const mantle = (xL, xR, sideShift) => {
       S.fillPoly([[cx + xL + 2, head + 3], [cx + xR - 2, head + 3], [cx + xR + 2 + sideShift, sh + 4], [cx + xL - 2 + sideShift, sh + 5]], R.hood, { vertical: 0.9 });
@@ -137,16 +226,23 @@
       const shX = cx - B.shoulder, shY = sh + 2;
       if (atk) {
         const hx = shX + Math.cos(atk.angle) * B.armLen * atk.reach, hy = shY + Math.sin(atk.angle) * B.armLen * atk.reach;
-        mantle(-8, 8, 0);
-        hoodHead('down');
-        arm(shX, shY, hx, hy);
-        drawSword(S, hx, hy, atk.angle, def.weapon.length, R);
+        if (bare) {
+          arm(shX, shY, hx, hy);
+          drawSword(S, hx, hy, atk.angle, def.weapon.length, R);
+          collar(-8, 8, 0, 'down');
+          headPart('down');
+        } else {
+          mantle(-8, 8, 0);
+          hoodHead('down');
+          arm(shX, shY, hx, hy);
+          drawSword(S, hx, hy, atk.angle, def.weapon.length, R);
+        }
       } else {
         const hx = shX - 1, hy = sh + B.armLen + 1 - sw * 1.5;
         arm(shX, shY, hx, hy);
         drawSword(S, hx, hy, 100 * DEG, def.weapon.length - 2, R);
-        mantle(-8, 8, 0);
-        hoodHead('down');
+        collar(-8, 8, 0, 'down');
+        headPart('down');
       }
     } else if (dir === 'up') {
       const shX = cx + B.shoulder, shY = sh + 2;
@@ -166,8 +262,8 @@
       }
       arm(cx - B.shoulder, sh + 2, cx - B.shoulder - 1, sh + B.armLen + 1 - sw * 1.5);
       arm(shX, shY, hx, hy);
-      mantle(-8, 8, 0);
-      hoodHead('up');
+      collar(-8, 8, 0, 'up');
+      headPart('up');
     } else {
       // Seitenansicht (nach rechts)
       arm(cx + 1, sh + 2, cx + 1 - sw * 4, sh + B.armLen + 1, -1); // hinterer Arm
@@ -178,8 +274,8 @@
       }
       torso(4.5, true);
       leg(cx, s, 'f');
-      mantle(-5, 5, -1);
-      hoodHead('side');
+      if (!bare) mantle(-5, 5, -1);
+      headPart('side');
       const shX = cx - 1, shY = sh + 3;
       if (atk) {
         const hx = shX + Math.cos(atk.angle) * B.armLen * atk.reach, hy = shY + Math.sin(atk.angle) * B.armLen * atk.reach;
@@ -190,6 +286,7 @@
         drawSword(S, hx, hy, 65 * DEG, def.weapon.length - 2, R);
         arm(shX, shY, hx, hy);
       }
+      if (bare) shoulders('side');
     }
 
     S.outline({ factor: def.outline == null ? 0.3 : def.outline });

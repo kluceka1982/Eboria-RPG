@@ -46,6 +46,16 @@ Eboria.Data.entityTypes = {
       shadow: 42,
       deathFx: 'ichor',
     },
+    augustus: {
+      name: 'Augustus',
+      hp: 8, speed: 46, damage: 2,
+      behavior: 'chase', sight: 140,
+      hitbox: { w: 18, h: 12 },
+      knockbackResist: 0.4,
+      sprite: { character: 'augustus' },
+      shadow: 24,
+      deathFx: 'ash',
+    },
   },
 
   objects: {

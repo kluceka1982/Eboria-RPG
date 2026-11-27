@@ -38,6 +38,11 @@ cultist: {
 },
 ```
 
+Ohne Kapuze und mit Rüstung: `head: 'bare'` zeichnet offenes, lockiges Haar (Rampe
+`hair`), `armor: { pauldrons, gorget, tassets, emblem }` ergänzt Schulterplatten,
+Halsberge, Plattenrock und ein Brustornament (Rampe `armor`). Beispiel: `augustus`
+in `data/characters.js` (Rampen `bronze` und `hairBlond`).
+
 Das Ergebnis ist ein Sheet `char:cultist` mit `idle`, `walk` (4 Frames), `attack`
 (3 Frames) und `hurt`, jeweils für die Ansichten `down`, `up` und `side`. Als Gegner
 verwendest du die Figur in `data/entity-types.js` mit `sprite: { character: 'cultist' }`.

@@ -5,6 +5,9 @@
  *   frame     Frame-Größe und Fußpunkt { w, h, ox, oy }
  *   body      Proportionen (optional): legLen, torsoLen, headR, hoodR, shoulder,
  *             hipW, armLen, cloakLen
+ *   head      'hood' (Standard, Kapuze) oder 'bare' (offenes Haar, Rampe `hair`)
+ *   armor     optional { pauldrons, gorget, tassets, emblem }: Schulterplatten,
+ *             Halsberge, Plattenrock, Brustornament (Rampe `armor`, sonst `tunic`)
  *   ramps     Materialrampen je Körperteil (Namen aus src/shared/palette.js)
  *   eyes      Augenfarbe [r,g,b,a]
  *   weapon    { type:'sword', length }
@@ -46,5 +49,22 @@ Eboria.Data.characters = {
     },
     eyes: [200, 140, 255, 255],
     weapon: { type: 'sword', length: 24 },
+  },
+
+  // Augustus: blonder Krieger in grün-bronzener Plattenrüstung (Gegner, siehe
+  // data/entity-types.js). Zeigt offenes Haar und Rüstungsteile statt Kapuze.
+  augustus: {
+    template: 'humanoid',
+    frame: { w: 80, h: 72, ox: 40, oy: 64 },
+    body: { legLen: 15, torsoLen: 17, headR: 6, shoulder: 9, hipW: 3, armLen: 12, cloakLen: 22 },
+    head: 'bare',
+    armor: { pauldrons: true, gorget: true, tassets: true, emblem: true },
+    ramps: {
+      skin: 'skin', hair: 'hairBlond', armor: 'bronze', hood: 'bronze', cloak: 'clothDark',
+      tunic: 'bronze', sleeve: 'clothDark', legs: 'clothDark', boots: 'bronze',
+      belt: 'leatherDark', blade: 'bronze', guard: 'gold',
+    },
+    eyes: [170, 200, 150, 255],
+    weapon: { type: 'sword', length: 18 },
   },
 };
