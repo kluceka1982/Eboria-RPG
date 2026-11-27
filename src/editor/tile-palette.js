@@ -86,14 +86,20 @@
       const host = $('entity-palette');
       host.innerHTML = '';
       const types = Eboria.Data.entityTypes || { enemies: {}, objects: {} };
-      const items = [{ kind: 'start', type: null, name: 'Spielerstart', sprite: SpriteEngine.actorFrame(SpriteEngine.get('char:wanderer'), 'idle', 'down', 0) }];
+      // `gen` = generierte Fassung: liefert den Zuschnitt, falls ein PNG unter file:// nicht auslesbar ist
+      const actor = (key, facing) => ({
+        sprite: SpriteEngine.actorFrame(SpriteEngine.get(key), 'idle', facing, 0),
+        gen: SpriteEngine.actorFrame(SpriteEngine.original(key), 'idle', facing, 0),
+      });
+      const objFrame = (sh) => (sh && sh.frame ? sh.frame(sh.has('idle') ? 'idle' : 'closed', 0) : null);
+      const items = [Object.assign({ kind: 'start', type: null, name: 'Spielerstart' }, actor('char:wanderer', 'down'))];
       for (const [k, t] of Object.entries(types.enemies || {})) {
-        items.push({ kind: 'enemy', type: k, name: t.name || k, sprite: SpriteEngine.actorFrame(SpriteEngine.get('enemy:' + k), 'idle', 'right', 0) });
+        items.push(Object.assign({ kind: 'enemy', type: k, name: t.name || k }, actor('enemy:' + k, 'right')));
       }
       for (const [k, t] of Object.entries(types.objects || {})) {
-        const sh = SpriteEngine.get('obj:' + (t.sprite || k));
-        const c = sh ? sh.frame(sh.has('idle') ? 'idle' : 'closed', 0) : null;
-        items.push({ kind: 'object', type: k, name: t.name || k, sprite: c ? { canvas: c } : null });
+        const key = 'obj:' + (t.sprite || k);
+        const c = objFrame(SpriteEngine.get(key)), g = objFrame(SpriteEngine.original(key));
+        items.push({ kind: 'object', type: k, name: t.name || k, sprite: c ? { canvas: c } : null, gen: g ? { canvas: g } : null });
       }
       const grid = document.createElement('div');
       grid.className = 'swatches';
@@ -105,7 +111,10 @@
         b.dataset.type = it.type || '';
         b.title = `${it.name}${it.type ? ' (' + it.type + ')' : ''} – zum Platzieren klicken`;
         const src = it.sprite ? it.sprite.canvas : null;
-        b.appendChild(thumb(src, 40, src ? opaqueBounds(src) : null));
+        const gen = it.gen ? it.gen.canvas : null;
+        let crop = src ? opaqueBounds(src) : null;
+        if (src && !crop && gen && gen.width === src.width && gen.height === src.height) crop = opaqueBounds(gen);
+        b.appendChild(thumb(src, 40, crop));
         const label = document.createElement('span');
         label.className = 'label';
         label.textContent = it.name;

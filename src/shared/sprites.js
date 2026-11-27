@@ -212,6 +212,20 @@
       await Promise.all(jobs);
     },
 
+    /**
+     * Gegner, die eine Figur verwenden (sprite.character), neu auf deren Sheet
+     * zeigen lassen, nachdem PNGs geladen wurden. Eigene Overrides bleiben.
+     */
+    relinkAliases() {
+      const types = Eboria.Data.entityTypes || {};
+      for (const [name, t] of Object.entries(types.enemies || {})) {
+        const ch = t.sprite && t.sprite.character;
+        if (!ch || t.override) continue;
+        const sheet = SpriteEngine.get('char:' + ch);
+        if (sheet) SpriteEngine.register('enemy:' + name, sheet);
+      }
+    },
+
     shadow,
   };
 

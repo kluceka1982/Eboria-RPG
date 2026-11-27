@@ -42,7 +42,7 @@
     if (res.errors.length) console.error('[Karte] Fehler (' + label + '):', res.errors);
   }
 
-  function boot() {
+  async function boot() {
     const canvas = $('game');
     try {
       Tileset.init(Eboria.Data.tileset);
@@ -52,6 +52,8 @@
       document.body.insertAdjacentHTML('afterbegin', `<p class="fatal">Grafiken konnten nicht erzeugt werden: ${e.message}</p>`);
       return;
     }
+    // PNGs aus assets/ laden, BEVOR Entities ihre Sheets übernehmen
+    await Eboria.Shared.Assets.load();
 
     const game = new Eboria.Game.Game(canvas);
     const params = new URLSearchParams(location.search);
@@ -126,12 +128,6 @@
     window.addEventListener('resize', () => fitCanvas(canvas));
     game.start();
     canvas.focus();
-
-    // Eigene PNGs (falls angegeben) nachladen und Raumgrafiken neu aufbauen
-    Promise.all([Tileset.applyOverrides(), Sprites.applyOverrides()]).then(() => {
-      game.layerCache.clear();
-      if (game.room) game.layers = (game.layerCache.set(game.room.id, Eboria.Shared.RoomRenderer.buildLayers(game.room)), game.layerCache.get(game.room.id));
-    });
 
     window.EboriaGame = game; // zum Debuggen in der Konsole
   }

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eboria – Grafiken exportieren</title>
+  <style>
+    :root { --bg: #0b0a0e; --panel: #141118; --line: #2b2432; --text: #ddd2bd; --muted: #8d8276; --accent: #cfa23e; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px 20px 40px; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, "Segoe UI", sans-serif; }
+    h1 { font-size: 18px; color: var(--accent); margin: 0 0 6px; letter-spacing: .04em; }
+    p { margin: 4px 0 10px; max-width: 70ch; color: var(--muted); }
+    code { color: var(--text); }
+    button { background: #201a27; color: var(--text); border: 1px solid #3a3042; border-radius: 3px; padding: 6px 12px; font: inherit; cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    #status { margin-left: 10px; color: var(--muted); }
+    #gallery { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+    figure { margin: 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+    figure canvas { display: block; image-rendering: pixelated; background:
+      repeating-conic-gradient(#1d1923 0 25%, #16131b 0 50%) 0 0 / 16px 16px; }
+    figcaption { margin-top: 6px; font-size: 11px; color: var(--muted); word-break: break-all; max-width: 420px; }
+    #dump { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Grafiken exportieren</h1>
+  <p>Diese Seite erzeugt alle Grafiken neu aus dem Code und packt sie mit <code>assets/manifest.js</code> in ein ZIP.
+     Entpacke es im Ordner <code>Eboria-RPG</code>. Danach liegen alle Originale wieder in <code>assets/</code>; vorhandene Dateien werden dabei überschrieben.</p>
+  <p>Eigene Grafiken: die passende PNG in <code>assets/</code> im gleichen Raster ersetzen (Regeln in <code>assets/README.md</code>).</p>
+  <button id="btn-zip" type="button">Alle als ZIP herunterladen</button><span id="status"></span>
+  <div id="gallery"></div>
+  <pre id="dump"></pre>
+
+  <script src="../src/shared/namespace.js"></script>
+  <script src="../src/shared/constants.js"></script>
+  <script src="../src/shared/util.js"></script>
+  <script src="../src/shared/palette.js"></script>
+  <script src="../src/shared/pixel-painter.js"></script>
+  <script src="../src/shared/sprite-engine.js"></script>
+  <script src="../src/shared/character-rig.js"></script>
+  <script src="../src/shared/creature-gen.js"></script>
+  <script src="../src/shared/sprites.js"></script>
+  <script src="../src/shared/tileset.js"></script>
+  <script src="../src/shared/asset-export.js"></script>
+
+  <script src="../data/tileset.js"></script>
+  <script src="../data/entity-types.js"></script>
+  <script src="../data/characters.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+      const { Tileset, Sprites, AssetExport } = Eboria.Shared;
+      const $ = (id) => document.getElementById(id);
+      let result;
+      try {
+        Tileset.init(Eboria.Data.tileset);
+        Sprites.init();
+        result = AssetExport.build();
+      } catch (e) {
+        console.error(e);
+        $('status').textContent = 'Fehler: ' + e.message;
+        return;
+      }
+
+      // Headless-Export: ?dump → JSON { pfad: base64 } in <pre id="dump">
+      if (new URLSearchParams(location.search).has('dump')) {
+        const out = {};
+        for (const f of result.files) out[f.path] = AssetExport.base64(f.data);
+        $('dump').textContent = JSON.stringify(out);
+      }
+
+      const gallery = $('gallery');
+      for (const f of result.files) {
+        if (!f.canvas) continue;
+        const fig = document.createElement('figure');
+        const s = Math.max(1, Math.min(3, Math.floor(420 / f.canvas.width)));
+        const cv = document.createElement('canvas');
+        cv.width = f.canvas.width * s; cv.height = f.canvas.height * s;
+        const ctx = cv.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(f.canvas, 0, 0, cv.width, cv.height);
+        const cap = document.createElement('figcaption');
+        cap.textContent = `${f.path} – ${f.canvas.width}×${f.canvas.height}`;
+        fig.append(cv, cap);
+        gallery.appendChild(fig);
+      }
+      $('status').textContent = `${result.files.length} Dateien bereit`;
+
+      $('btn-zip').addEventListener('click', () => {
+        const blob = AssetExport.zip(result.files);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'eboria-assets.zip';
+        document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
+      });
+    })();
+  </script>
+</body>
+</html>

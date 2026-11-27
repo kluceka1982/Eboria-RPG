@@ -4,7 +4,8 @@ Ein eigenständiges 2D-Action-RPG für den Browser mit schneller Direktsteuerung
 Echtzeitkampf und Erkundung Bildschirm für Bildschirm. Die Welt besteht aus
 verfallenen Ruinen, düsteren Wäldern und alten Verliesen. Dazu gibt es einen
 separaten Karteneditor. Beide verwenden dasselbe versionierte JSON-Kartenformat.
-Es gibt kein Backend, keinen Build-Schritt und keine externen Assets.
+Es gibt kein Backend, keinen Build-Schritt und keine externen URLs. Alle Grafiken
+liegen als austauschbare PNGs in `assets/`.
 
 ## Technische Entscheidungen
 
@@ -13,7 +14,7 @@ Es gibt kein Backend, keinen Build-Schritt und keine externen Assets.
 | Interne Auflösung | **640×360** (16:9). Ganzzahlig skaliert in echten Gerätepixeln: 3× bei 1080p, 4× bei 1440p, 6× bei 4K. `image-rendering: pixelated` und `imageSmoothingEnabled = false` |
 | Tiles | **32×32 px**, ein Bildschirm = **20×10 Tiles** (640×320) + 40 px HUD-Leiste |
 | Optik | 2D-Pixelkunst im Stil der 32-Bit-Ära (PSX/Saturn): Materialrampen, schattierte 32–48-px-Sprites, farbige Outlines, Licht mit Dithering, Partikel, Transparenz |
-| Grafiken | Vollständig prozedural erzeugt (eigene Pixel-Engine), optional durch eigene PNGs ersetzbar |
+| Grafiken | Prozedural erzeugt (eigene Pixel-Engine) und als PNGs in `assets/` abgelegt; Datei überschreiben = Grafik austauschen. Fehlt ein PNG, wird die Grafik beim Start erzeugt |
 | Technik | Vanilla JavaScript + Canvas 2D. Klassische `<script>`-Dateien mit Namespace `window.Eboria`, damit das Spiel per **Doppelklick** (`file://`) läuft (ES-Module und `fetch()` werden dort vom Browser blockiert) |
 | Spiellogik | Feste 60 Hz (Accumulator), Rendering per `requestAnimationFrame` |
 | Kamera | Kein Scrolling. Am Bildschirmrand wird direkt in den verbundenen Raum gewechselt |
@@ -33,6 +34,8 @@ src/shared/             gemeinsamer Code für Spiel UND Editor
   palette.js              Materialrampen
   pixel-painter.js        Pixel-Zeichenprimitive mit Schattierung + Outline
   sprite-engine.js        Sprite-Sheets, Cache, Spiegeln, Silhouetten, PNG-Overrides
+  assets.js               lädt die PNGs aus assets/manifest.js
+  asset-export.js         generierte Grafiken → PNG-Raster + manifest.js (ZIP)
   character-rig.js        animierte Figuren aus Körperteilen + Posen
   creature-gen.js         prozeduraler Monster-Generator
   pixel-font.js           Bitmap-Font 5×7 mit Umlauten
@@ -69,7 +72,8 @@ data/                   reine Daten
   entity-types.js         Gegner- und Objekttypen
   characters.js           Figuren-Definitionen
   world.js                Beispielwelt (5 verbundene Bildschirme)
-assets/                 optionale eigene PNGs (siehe docs/ASSETS.md)
+assets/                 alle Grafiken als PNG + manifest.js (austauschbar, siehe assets/README.md)
+tools/export-assets.html  Grafiken neu exportieren / Originale wiederherstellen (ZIP)
 docs/MAP_FORMAT.md      Kartenformat v1
 docs/ASSETS.md          Pixel-Engine, eigene Figuren/Tiles, PNG-Override
 ```
@@ -126,7 +130,8 @@ Heiltränke und Kohlebecken als Lichtquellen.
 ## Erweitern
 
 - **Tasten und Werte:** `src/game/config.js` (Geschwindigkeit, Rückstoß, Unverwundbarkeit, Angriffe)
-- **Neues Tile, neue Figur, neues Monster, eigene PNGs:** siehe `docs/ASSETS.md`
+- **Grafik austauschen:** PNG in `assets/` im gleichen Raster überschreiben (siehe `assets/README.md`)
+- **Neues Tile, neue Figur, neues Monster:** siehe `docs/ASSETS.md`
 - **Neues Gegnerverhalten:** `src/game/enemy-ai.js` → `behaviors`
 - **Neue Waffe:** Eintrag in `Config.attacks` und `Combat.startAttack(p, Config.attacks.neu)`
 - **Formatänderungen:** `version` erhöhen und `migrate()` in `src/shared/map-schema.js` ergänzen

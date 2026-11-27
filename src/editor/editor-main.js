@@ -73,7 +73,7 @@
     });
   }
 
-  function boot() {
+  async function boot() {
     try {
       Tileset.init(Eboria.Data.tileset);
       Sprites.init();
@@ -82,6 +82,7 @@
       document.body.innerHTML = `<p class="fatal">Editor konnte nicht starten: ${e.message}</p>`;
       return;
     }
+    await Eboria.Shared.Assets.load(); // PNGs aus assets/ (Fallback: generierte Grafik)
     const { world, source } = loadInitialWorld();
     State.init(world);
 

@@ -1,7 +1,9 @@
 # Grafiken: Pixel-Engine und eigene Assets
 
-Alle Grafiken werden beim Start **im Code erzeugt**. Das Projekt braucht deshalb
-keine Bilddateien und keine externen URLs. Der Look orientiert sich an 2D-Spielen
+Alle Grafiken liegen als **austauschbare PNGs in `assets/`** (Liste: `assets/manifest.js`).
+Erzeugt werden sie von einer eigenen Pixel-Engine im Code. Fehlt ein PNG, erzeugt das
+Spiel die Grafik beim Start selbst, deshalb laufen Spiel und Editor auch ganz ohne
+Bilddateien. Externe URLs gibt es nicht. Der Look orientiert sich an 2D-Spielen
 der 32-Bit-Ära: große, fein schattierte Sprites, Materialrampen,
 farbige Outlines, Lichtringe mit Dithering und halbtransparente Effekte.
 
@@ -17,6 +19,8 @@ farbige Outlines, Lichtringe mit Dithering und halbtransparente Effekte.
 | `src/shared/tileset.js` | Erzeugt Tile-Texturen mit mehreren Varianten, Mauerfronten und -kronen sowie Überhängen. |
 | `src/shared/lighting.js` | Dunkelheit und Lichtquellen in halber Auflösung mit Bayer-Dithering. |
 | `src/shared/sprite-engine.js` | Sprite-Cache, Spiegeln, Treffer-Silhouetten, PNG-Overrides. |
+| `src/shared/assets.js` | Lädt beim Start die PNGs aus `assets/manifest.js`. |
+| `src/shared/asset-export.js` + `tools/export-assets.html` | Schreibt die generierten Grafiken als PNG-Raster + `manifest.js` (ZIP-Download). |
 
 ## Neue Figur erzeugen (ohne Zeichnen)
 
@@ -67,11 +71,29 @@ einen vorhandenen Generator verwenden, z. B. eine moosige Verliesmauer:
 Generatoren: `flagstone`, `soil`, `dungeonFloor`, `water`, `wall`, `deadTree`,
 `boulder`, `pillar`, `bones`, `grassTufts`, `crack`, `rune`.
 
+Neue Figuren, Gegner und Tiles werden zunächst generiert. Damit sie eine eigene PNG
+bekommen, `tools/export-assets.html` öffnen, das ZIP herunterladen und daraus
+`assets/manifest.js` sowie die neuen PNGs übernehmen.
+
 ## Eigene PNG-Grafiken einsetzen
 
-Eigene Pixelgrafiken kommen in den Ordner `assets/`. Fehlt ein Bild oder lädt es
-nicht, verwendet das Spiel automatisch die generierte Grafik. PNGs funktionieren
-auch beim Start per Doppelklick (`file://`).
+**Einfachster Weg:** die passende Datei in `assets/` im gleichen Raster überschreiben.
+Raster, Ordner und Frame-Zuordnung stehen in `assets/README.md` und `assets/manifest.js`.
+Fehlt ein Bild oder lädt es nicht, verwendet das Spiel automatisch die generierte
+Grafik. PNGs funktionieren auch beim Start per Doppelklick (`file://`).
+
+Ladereihenfolge beim Start (Spiel und Editor warten darauf, bevor die Welt geladen wird):
+
+1. generierte Grafiken
+2. PNGs aus `assets/manifest.js`
+3. einzelne Einträge `override` / `image` in `data/` (siehe unten), die gewinnen
+
+Originale wiederherstellen: `tools/export-assets.html` öffnen, ZIP herunterladen und im
+Projektordner entpacken.
+
+### Alternativ: PNG direkt in `data/` eintragen
+
+Damit lässt sich ein Bild mit eigenem Pfad und Raster zuweisen, unabhängig vom Manifest:
 
 | Was | Wo eintragen | Format |
 |---|---|---|

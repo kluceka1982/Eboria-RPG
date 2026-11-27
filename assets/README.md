@@ -1,15 +1,51 @@
-# assets/ – eigene Pixelgrafiken (optional)
+# assets/ – austauschbare Grafiken
 
-Das Spiel braucht keine Dateien in diesem Ordner, weil alle Grafiken beim Start im
-Code erzeugt werden (siehe `docs/ASSETS.md`).
+Alle Grafiken des Spiels liegen hier als PNG. Wer eine Datei durch eine eigene im
+**gleichen Raster** ersetzt, sieht sie beim nächsten Laden in Spiel und Editor.
+Welche Datei welche Grafik ist, steht in `manifest.js`.
 
-Eigene PNGs legst du so ab:
+Fehlt eine Datei oder lädt sie nicht, erzeugt das Spiel die Grafik wie bisher selbst
+im Code (Warnung in der Konsole). Ohne `manifest.js` ist alles generiert.
 
 ```
 assets/
-  tiles/     32×32 (oder 32×48 mit Überhang) – Eintrag `image` in data/tileset.js
-  sprites/   Spritesheets für Figuren/Gegner/Objekte – Eintrag `override` in
-             data/characters.js bzw. data/entity-types.js
+  manifest.js              Datei → Grafik, Raster, Fußpunkt, Animationen
+  sprites/characters/      Figuren (Spieler: wanderer.png)
+  sprites/enemies/         Gegner
+  sprites/objects/         Trank, Truhe, Kohlebecken, Startmarker
+  ui/                      Herzen (16×16)
+  fx/slash.png             Schwerthieb, 72×72 je Frame, Zeilen: down, up, left, right
+  tiles/<key>.png          Tiles (key wie in data/tileset.js)
 ```
 
-Fehlt ein Bild, verwendet das Spiel automatisch die generierte Grafik.
+## Raster
+
+**Sprite-Sheets** (Figuren, Gegner, Objekte)
+- Eine Zeile pro Animation, Frames von links nach rechts, jeder Frame `frameW × frameH`.
+- Welche Zeile welche Animation ist und wie viele Frames sie hat, steht in `manifest.js`:
+  `anims: { walk_down: [zeile, anzahl], … }`. Wer mehr oder weniger Frames zeichnet, passt dort die Anzahl an.
+- `ox`/`oy` ist der Fußpunkt im Frame (dort steht die Figur auf dem Boden).
+- Figuren: Ansichten `_down`, `_up`, `_side`. Die Seitenansicht wird **nach rechts** gezeichnet; links wird gespiegelt.
+- Gegner: `move`, `idle`, `hurt`, ebenfalls nach rechts gezeichnet.
+
+**Tiles**
+- Zellen **32×48**: die oberen 16 px sind der Überhang (Baumkrone, Säulenkopf; wird über
+  den Figuren gezeichnet, sonst transparent lassen), darunter die 32×32-Kachel.
+- **Spalten = Varianten.** Das Spiel wählt sie nach Position, damit Flächen nicht gekachelt wirken.
+  Die Anzahl ergibt sich aus der Bildbreite (Breite / 32), es gehen also 1 bis beliebig viele.
+- **Zeilen = Formen:** normale Tiles haben 1 Zeile. Mauern haben 2 Zeilen: `face` (Mauerfront,
+  wenn darunter keine Mauer liegt) und `top` (Mauerkrone).
+- Hindernisse und Deko enthalten ihren Untergrund (z. B. Moos unter dem Baum) bereits im Bild.
+
+**Stil:** Licht von oben links, Farben aus den Rampen in `src/shared/palette.js`,
+dunkle farbige Outline statt Schwarz, keine halbtransparenten Kantenpixel.
+
+## Originale wiederherstellen
+
+`tools/export-assets.html` im Browser öffnen und „Alle als ZIP herunterladen“ klicken.
+Das ZIP enthält `assets/manifest.js` und alle generierten PNGs. Im Ordner `Eboria-RPG`
+entpacken, dabei werden die Dateien hier überschrieben. Einzelne Originale holt man sich
+aus dem ZIP heraus.
+
+Nach neuen Figuren, Gegnern oder Tiles in `data/` ebenfalls neu exportieren, damit sie
+eine PNG und einen Manifest-Eintrag bekommen. Bis dahin werden sie generiert.

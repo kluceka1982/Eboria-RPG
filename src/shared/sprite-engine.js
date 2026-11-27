@@ -8,6 +8,7 @@
   'use strict';
 
   const registry = new Map();
+  const originals = new Map(); // erste (generierte) Fassung je Name, auch nach PNG-Ersatz
   const flipCache = new WeakMap();
   const silCache = new WeakMap();
 
@@ -33,8 +34,14 @@
   const SpriteEngine = {
     Sheet,
 
-    register(name, sprite) { registry.set(name, sprite); return sprite; },
+    register(name, sprite) {
+      if (!originals.has(name)) originals.set(name, sprite);
+      registry.set(name, sprite);
+      return sprite;
+    },
     get(name) { return registry.get(name) || null; },
+    /** Generierte Fassung (vor PNG-Ersatz) – z. B. für Pixel-Auswertungen unter file://. */
+    original(name) { return originals.get(name) || null; },
     has(name) { return registry.has(name); },
     names() { return Array.from(registry.keys()); },
 

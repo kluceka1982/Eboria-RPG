@@ -370,6 +370,33 @@
       return cv;
     },
 
+    /**
+     * Tile-Grafiken aus einem PNG-Raster übernehmen (assets/tiles/*.png).
+     * Zellen 32×48: oben 16 px Überhang, darunter die Kachel. Spalten = Varianten
+     * (Anzahl = Bildbreite / 32), Zeilen = Formen (z. B. ['face', 'top'] bei Wänden).
+     */
+    setImageSheet(id, img, forms) {
+      forms = forms && forms.length ? forms : ['normal'];
+      const cellH = T + OY;
+      const cols = Math.max(1, Math.floor(img.width / T));
+      const set = { normal: [], face: [], top: [] };
+      forms.forEach((form, row) => {
+        const y0 = row * cellH;
+        if (!set[form] || y0 + cellH > img.height) return;
+        for (let c = 0; c < cols; c++) {
+          set[form].push({
+            over: SpriteEngine.canvasFromImage(img, c * T, y0, T, OY),
+            base: SpriteEngine.canvasFromImage(img, c * T, y0 + OY, T, T),
+          });
+        }
+      });
+      const any = set.normal.length ? set.normal : set.face.length ? set.face : set.top;
+      if (!any.length) return false;
+      for (const k of ['normal', 'face', 'top']) if (!set[k].length) set[k] = any;
+      this.images.set(id, set);
+      return true;
+    },
+
     /** PNG-Overrides (def.image) laden; ersetzt alle Varianten des Tiles. */
     async applyOverrides() {
       if (!this.data) return;
