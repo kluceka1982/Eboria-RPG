@@ -26,6 +26,7 @@
     // LocalStorage-Schlüssel (Editor-Arbeitsstand wird auch vom Spiel gelesen)
     STORAGE_WORLD: 'eboria.editor.world.v1',
     STORAGE_EDITOR_UI: 'eboria.editor.ui.v1',
+    STORAGE_DISCOVERY: 'eboria.game.discovery.v1', // entdeckte Räume je Welt (Spielerkarte)
 
     DIRS: Object.freeze(['north', 'south', 'east', 'west']),
     OPPOSITE: Object.freeze({ north: 'south', south: 'north', east: 'west', west: 'east' }),

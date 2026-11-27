@@ -87,6 +87,12 @@
     </main>
 
     <aside class="side right">
+      <section class="panel world-map-panel">
+        <h2>Weltübersicht</h2>
+        <div class="world-map-wrap"><canvas id="world-map"></canvas></div>
+        <p class="world-map-note">Automatisch aus den Ausgängen angeordnet. Klick wählt den Raum · gestrichelt = Raum liegt nicht direkt daneben · ◤ = Start</p>
+      </section>
+
       <section class="panel">
         <h2>Ausgänge</h2>
         <div id="exits"></div>
@@ -113,6 +119,7 @@
             <li><b>Begehbar oder blockierend:</b> Tiles mit <span class="tag-solid">■</span> blockieren. „Kollision (C)“ färbt blockierende Felder rot.</li>
             <li><b>Platzieren:</b> Spielerstart, Gegner oder Objekt wählen und ins Raster klicken. Mit <b>Verschieben (V)</b> zieht man sie an eine andere Stelle. <b>Entf</b> oder Rechtsklick löscht.</li>
             <li><b>Verbinden:</b> Unter <i>Ausgänge</i> je Rand den Zielraum wählen. Damit man durchgehen kann, müssen die Randfelder auf beiden Seiten begehbar sein (hell markierte Abschnitte im Randbalken).</li>
+            <li><b>Weltübersicht:</b> zeigt alle Räume, automatisch aus den Ausgängen angeordnet. Linienfarben wie die Randbalken; Klick auf einen Raum wählt ihn aus.</li>
             <li><b>Testen:</b> „▶ Im Spiel testen“ (F5) speichert den Stand und startet das Spiel im aktuellen Raum.</li>
             <li><b>Weitergeben:</b> „Export JSON“ erzeugt eine Datei, die das Spiel mit Taste L lädt. „Export world.js“ als <code>data/world.js</code> speichern, um sie zur Standardkarte zu machen.</li>
           </ol>
@@ -139,6 +146,7 @@
   <script src="src/shared/lighting.js"></script>
   <script src="src/shared/particles.js"></script>
   <script src="src/shared/map-schema.js"></script>
+  <script src="src/shared/world-layout.js"></script>
   <script src="src/shared/room-renderer.js"></script>
 
   <script src="data/tileset.js"></script>
@@ -157,6 +165,7 @@
   <script src="src/editor/tools.js"></script>
   <script src="src/editor/grid-editor.js"></script>
   <script src="src/editor/connections.js"></script>
+  <script src="src/editor/world-map.js"></script>
   <script src="src/editor/preview.js"></script>
   <script src="src/editor/io.js"></script>
   <script src="src/editor/editor-main.js"></script>

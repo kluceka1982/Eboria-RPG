@@ -16,6 +16,7 @@
       pause:   ['Escape', 'KeyP'],
       confirm: ['Enter', 'NumpadEnter'],
       help:    ['KeyH'],
+      map:     ['KeyM'],
       loadMap: ['KeyL'],
     },
 
@@ -25,6 +26,7 @@
       attack: 'Leertaste / J',
       pause: 'Esc / P',
       help: 'H',
+      map: 'M',
       loadMap: 'L',
     },
 

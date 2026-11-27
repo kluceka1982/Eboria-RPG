@@ -59,12 +59,12 @@
     const params = new URLSearchParams(location.search);
     const startRoom = params.get('room');
 
-    function load(raw, label) {
+    function load(raw, label, opts) {
       const res = MapSchema.validate(raw);
       report(res, label);
       if (!res.ok) { game.showError(res.errors); return false; }
       try {
-        game.loadWorld(res.world, { startRoom });
+        game.loadWorld(res.world, Object.assign({ startRoom }, opts));
         game.showToast(label + (res.warnings.length ? ` (${res.warnings.length} Warnungen)` : ''), null, 2.5);
         $('source-info').textContent = label;
         return true;
@@ -95,8 +95,10 @@
     }
 
     function loadFromEditor() {
+      // Testläufe aus dem Editor starten mit leerer Karte und speichern nichts
+      const editorOpts = { persistDiscovery: false };
       const raw = Storage.load(C.STORAGE_WORLD);
-      if (raw) { load(raw, 'Editor-Stand'); return; }
+      if (raw) { load(raw, 'Editor-Stand', editorOpts); return; }
       // Fallback: Daten direkt vom Editor-Fenster anfordern (z. B. wenn der
       // Browser LocalStorage zwischen file://-Seiten nicht teilt)
       if (window.opener) {
@@ -105,7 +107,7 @@
           const d = ev.data;
           if (done || !d || d.type !== 'eboria-world' || !d.world) return;
           done = true;
-          load(d.world, 'Editor-Stand');
+          load(d.world, 'Editor-Stand', editorOpts);
         });
         try { window.opener.postMessage({ type: 'eboria-request-world' }, '*'); } catch (e) { /* ignorieren */ }
         setTimeout(() => { if (!done) game.showError(['Kein Editor-Stand gefunden. Im Editor „Im Spiel testen“ verwenden oder eine exportierte .json laden.']); }, 1500);
@@ -119,7 +121,7 @@
 
     $('btn-load').addEventListener('click', () => { loadFile(); canvas.focus(); });
     $('btn-default').addEventListener('click', () => { history.replaceState(null, '', location.pathname); loadDefault(); canvas.focus(); });
-    $('btn-restart').addEventListener('click', () => { if (game.world) game.newGame(); canvas.focus(); });
+    $('btn-restart').addEventListener('click', () => { if (game.world) { game.newGame({ resetDiscovery: true }); game.showToast('Neustart – Karte zurückgesetzt', null, 2.2); } canvas.focus(); });
 
     if (params.get('source') === 'editor') loadFromEditor();
     else loadDefault();

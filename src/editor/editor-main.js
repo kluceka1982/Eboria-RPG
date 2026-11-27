@@ -90,6 +90,7 @@
     E.TilePalette.init();
     E.GridEditor.init();
     E.Connections.init();
+    E.WorldMap.init();
     E.Preview.init();
     E.IO.init();
     bindToolbar();

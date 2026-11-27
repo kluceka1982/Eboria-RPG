@@ -18,6 +18,8 @@
   }
 
   const HUD = {
+    panel,
+
     drawBar(ctx, game) {
       // Hintergrund in Stufen (kein weicher Verlauf)
       const bands = ['#0b0a10', '#100e16', '#14111b', '#18141f', '#1b1722'];
@@ -38,11 +40,15 @@
         }
         PixelFont.draw(ctx, 'LEBEN', 13 + hearts * 19 + 4, 16, { color: Palette.css('bone', 4) });
       }
+      // Umgebungskarte mittig, Tastenhinweis links daneben
+      const mapCx = C.VIEW_W / 2, mapW = game.room ? Eboria.Game.MapView.drawHud(ctx, game, mapCx, 18) : 0;
+      const mapL = mapCx - mapW / 2, mapR = mapCx + mapW / 2;
+      PixelFont.draw(ctx, mapW ? 'H: HILFE · M: KARTE' : 'H: HILFE', mapW ? mapL - 12 : C.VIEW_W / 2, 16, { color: Palette.css('stone', 5), align: mapW ? 'right' : 'center' });
       if (game.room) {
-        PixelFont.draw(ctx, game.room.name, C.VIEW_W - 14, 12, { color: Palette.css('bone', 6), align: 'right' });
-        PixelFont.draw(ctx, game.worldName || '', C.VIEW_W - 14, 23, { color: Palette.css('stone', 5), align: 'right' });
+        const fit = Eboria.Game.MapView.fit, maxW = C.VIEW_W - 14 - mapR - 12;
+        PixelFont.draw(ctx, fit(game.room.name, maxW), C.VIEW_W - 14, 12, { color: Palette.css('bone', 6), align: 'right' });
+        PixelFont.draw(ctx, fit(game.worldName || '', maxW), C.VIEW_W - 14, 23, { color: Palette.css('stone', 5), align: 'right' });
       }
-      PixelFont.draw(ctx, 'H: HILFE', C.VIEW_W / 2, 16, { color: Palette.css('stone', 5), align: 'center' });
     },
 
     drawHint(ctx, game) {
@@ -53,6 +59,7 @@
         `BEWEGEN: ${L.move}`,
         `ANGRIFF: ${L.attack}`,
         `PAUSE: ${L.pause}   HILFE: ${L.help}`,
+        `KARTE: ${L.map}`,
         `KARTE LADEN (.JSON): ${L.loadMap}`,
       ];
       const w = 250, h = lines.length * 11 + 14;
@@ -99,6 +106,7 @@
       HUD.drawBar(ctx, game);
       if (game.state === 'error') { HUD.drawError(ctx, game); return; }
       if (game.state === 'boot') { HUD.drawCenter(ctx, 'EBORIA', 'LADE …'); return; }
+      if (game.state === 'map') { Eboria.Game.MapView.drawOverlay(ctx, game); return; }
       HUD.drawToast(ctx, game);
       if (game.state === 'pause') HUD.drawCenter(ctx, 'PAUSE', 'ESC / P: WEITER');
       if (game.state === 'dead') HUD.drawCenter(ctx, 'DU BIST GEFALLEN', game.deadTimer > 0.8 ? 'ENTER: NEUSTART AM STARTPUNKT' : '', Palette.css('blood', 6), 'rgba(30,2,6,0.62)');

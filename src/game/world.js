@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  const { C, RoomRenderer } = Eboria.Shared;
+  const { C, RoomRenderer, Storage } = Eboria.Shared;
   const { Enemy, WorldObject } = Eboria.Game.Entities;
   const Collision = Eboria.Game.Collision;
 
@@ -20,6 +20,8 @@
     constructor(world) {
       this.world = world;
       this.byId = new Map(world.rooms.map((r) => [r.id, r]));
+      this.discovered = new Set();   // besuchte Räume (Karte) – übersteht reset()/Tod
+      this.discoveryKey = null;      // null = nicht speichern
       this.reset();
     }
     reset() { this.states = new Map(); }
@@ -27,6 +29,34 @@
     state(id) {
       if (!this.states.has(id)) this.states.set(id, { defeated: new Set(), collected: new Set(), opened: new Set() });
       return this.states.get(id);
+    }
+
+    /* ---------- Entdeckte Räume (Spielerkarte) ---------- */
+
+    /** Gespeicherte Entdeckungen für diese Welt laden; key=null → nur im Speicher. */
+    loadDiscovery(key) {
+      this.discoveryKey = key || null;
+      this.discovered = new Set();
+      if (!this.discoveryKey) return;
+      const all = Storage.load(C.STORAGE_DISCOVERY);
+      const list = all && Array.isArray(all[this.discoveryKey]) ? all[this.discoveryKey] : [];
+      for (const id of list) if (this.byId.has(id)) this.discovered.add(id);
+    }
+    discover(id) {
+      if (this.discovered.has(id)) return;
+      this.discovered.add(id);
+      this.saveDiscovery();
+    }
+    clearDiscovery() {
+      this.discovered.clear();
+      this.saveDiscovery();
+    }
+    saveDiscovery() {
+      if (!this.discoveryKey) return;
+      const all = Storage.load(C.STORAGE_DISCOVERY) || {};
+      if (this.discovered.size) all[this.discoveryKey] = Array.from(this.discovered);
+      else delete all[this.discoveryKey];
+      Storage.save(C.STORAGE_DISCOVERY, all);
     }
   }
 
@@ -47,6 +77,7 @@
       if (!room) throw new Error('Raum „' + roomId + '“ existiert nicht.');
       const types = Eboria.Data.entityTypes;
       const st = game.ws.state(roomId);
+      game.ws.discover(roomId);
       game.room = room;
       if (!game.layerCache.has(roomId)) game.layerCache.set(roomId, RoomRenderer.buildLayers(room));
       game.layers = game.layerCache.get(roomId);

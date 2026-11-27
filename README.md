@@ -44,6 +44,7 @@ src/shared/             gemeinsamer Code für Spiel UND Editor
   lighting.js             Dunkelheit + Lichtquellen (gedithert)
   particles.js            Partikel (Funken, Nebel, Staub, Treffer)
   map-schema.js           Prüfen/Normalisieren/Migrieren des Kartenformats
+  world-layout.js         Räume automatisch aus den Ausgängen anordnen + Miniaturen (Karten)
   room-renderer.js        zeichnet Räume (Spiel und Editor-Vorschau)
 src/game/               nur Spiel
   config.js               zentrale Tastenbelegung + Gameplay-Werte
@@ -54,6 +55,7 @@ src/game/               nur Spiel
   combat.js               Angriffsphasen, Treffer, Schaden, Rückstoß
   world.js                Weltzustand, Raumwechsel, Beute
   renderer.js             Zeichnen der Szene
+  map-view.js             Spielerkarte: HUD-Minimap + Weltkarte (M), nur entdeckte Räume
   hud.js                  Herzen, Hinweise, Pause/Tod/Fehler
   game.js                 Spielschleife und Zustände
   main.js                 Start, Kartenquelle, Skalierung
@@ -64,6 +66,7 @@ src/editor/             nur Editor
   tools.js                Pinsel, Füllen, Radierer, Pipette, Platzieren, Verschieben
   grid-editor.js          Raster-Canvas mit Overlays und Randbalken
   connections.js          Ausgänge + Prüfliste
+  world-map.js            Weltübersicht aller Räume (Klick wählt Raum)
   preview.js              Vorschau im Spielmaßstab
   io.js                   Import/Export, LocalStorage, „Im Spiel testen“
   editor-main.js          Start + Tastenkürzel
@@ -96,6 +99,7 @@ und keine Karteninformation steckt im Spielcode.
 | Bewegen (4 Richtungen) | WASD / Pfeiltasten |
 | Angriff (Schwerthieb) | Leertaste / J |
 | Pause | Esc / P |
+| Weltkarte ein/aus | M |
 | Hilfe ein/aus | H |
 | Karte (.json) laden | L |
 | Neustart nach dem Tod | Enter |
@@ -120,6 +124,23 @@ und keine Karteninformation steckt im Spielcode.
 Der Editor speichert den Arbeitsstand automatisch im LocalStorage. Für Sicherungen
 und zum Weitergeben exportierst du die Welt.
 
+## Weltübersicht und Spielerkarte
+
+- **Editor:** Das Panel *Weltübersicht* (rechte Spalte) zeigt alle Räume als
+  Miniaturen. Sie werden automatisch aus den Ausgängen angeordnet: Der Startraum
+  liegt in der Mitte, Norden ist oben. Die Linienfarben entsprechen den
+  Randbalken. Gestrichelte Linien bedeuten, dass der Zielraum nicht direkt
+  daneben Platz hatte. Rote Stummel stehen für einen fehlenden Zielraum,
+  unverbundene Räume stehen rechts daneben. Ein Klick wählt den Raum aus.
+- **Spiel:** Die HUD-Leiste zeigt eine kleine Umgebungskarte, **M** öffnet die
+  Weltkarte (das Spiel pausiert dabei). Sichtbar sind nur Räume, die der Spieler
+  schon betreten hat. Wohin Ausgänge führen, erscheint als unerforschter Umriss
+  mit „?“. Die entdeckten Räume werden je Welt im Browser gespeichert und
+  bleiben nach Tod und Neuladen erhalten. Der Button „Neustart“ setzt sie
+  zurück. Beim Test aus dem Editor startet die Karte jedes Mal leer und wird
+  nicht gespeichert.
+- Die Anordnung wird nur berechnet, das Kartenformat bleibt unverändert.
+
 ## Beispielwelt
 
 Fünf verbundene Bildschirme: **Düsterwald** (Norden) ↔ **Verfallenes Tor** (Start)
@@ -138,11 +159,10 @@ Heiltränke und Kohlebecken als Lichtquellen.
 
 ## Mögliche nächste Ausbauschritte
 
-1. **Weltübersicht im Editor:** Minimap aller Räume, automatisch aus den Verbindungen angeordnet
-2. **Sound:** Effekte und Musik per WebAudio (prozedural oder eigene Dateien), Raum-Musik über `onRoomEntered`
-3. **Kampf ausbauen:** Ausweichrolle, aufladbarer Hieb, Fernkampf, Gegner-Angriffsmuster mit Vorwarnung, Bossraum
-4. **Fortschritt:** Speicherstände in LocalStorage, Schlüssel und verschlossene Türen, Schalter, Erfahrung und Level
-5. **Interaktion:** Schilder und NPC-Dialoge (neuer Objekttyp + Textbox)
-6. **Eingabe:** Gamepad-Unterstützung (Gamepad API), Tastenbelegung im Spiel ändern
-7. **Editor-Komfort:** Rechteck-Werkzeug, Kopieren und Einfügen von Bereichen, Eigenschaften pro Entity (z. B. Truhen-Inhalt)
-8. **Grafik:** Autotiling für Wasser- und Wegkanten, weitere Körper-Templates (Vierbeiner, Flieger), Sprite-Editor für den CharacterRig
+1. **Sound:** Effekte und Musik per WebAudio (prozedural oder eigene Dateien), Raum-Musik über `onRoomEntered`
+2. **Kampf ausbauen:** Ausweichrolle, aufladbarer Hieb, Fernkampf, Gegner-Angriffsmuster mit Vorwarnung, Bossraum
+3. **Fortschritt:** Speicherstände in LocalStorage, Schlüssel und verschlossene Türen, Schalter, Erfahrung und Level
+4. **Interaktion:** Schilder und NPC-Dialoge (neuer Objekttyp + Textbox)
+5. **Eingabe:** Gamepad-Unterstützung (Gamepad API), Tastenbelegung im Spiel ändern
+6. **Editor-Komfort:** Rechteck-Werkzeug, Kopieren und Einfügen von Bereichen, Eigenschaften pro Entity (z. B. Truhen-Inhalt), Raumpositionen in der Weltübersicht von Hand verschieben
+7. **Grafik:** Autotiling für Wasser- und Wegkanten, weitere Körper-Templates (Vierbeiner, Flieger), Sprite-Editor für den CharacterRig

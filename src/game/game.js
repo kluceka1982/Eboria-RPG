@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const { C, Particles, RoomRenderer } = Eboria.Shared;
+  const { C, Particles, RoomRenderer, WorldLayout } = Eboria.Shared;
   const { Input, Config, Renderer, Collision, Combat, EnemyAI, World } = Eboria.Game;
   const { Player } = Eboria.Game.Entities;
   const STEP = 1 / 60;
@@ -41,12 +41,18 @@
       this.world = world;
       this.worldName = world.meta && world.meta.name ? world.meta.name : '';
       this.ws = new World.WorldState(world);
+      // Entdeckte Räume je Welt dauerhaft merken (außer beim Test aus dem Editor)
+      const key = (this.worldName || 'welt') + '|' + (world.start && world.start.room);
+      this.ws.loadDiscovery(opts.persistDiscovery === false ? null : key);
+      this.layout = WorldLayout.compute(world);
       this.layerCache.clear();
       this.startRoomOverride = opts.startRoom && this.ws.room(opts.startRoom) ? opts.startRoom : null;
       this.newGame();
     }
 
-    newGame() {
+    /** Neues Spiel am Start. opts.resetDiscovery löscht auch die Karte (Button „Neustart“). */
+    newGame(opts) {
+      if (opts && opts.resetDiscovery) this.ws.clearDiscovery();
       this.ws.reset();
       const s = this.world.start;
       const startRoom = this.startRoomOverride || s.room;
@@ -89,7 +95,10 @@
 
       if (this.state === 'play') {
         if (inp.wasPressed('pause')) this.state = 'pause';
+        else if (inp.wasPressed('map')) this.state = 'map';
         else this.stepPlay(dt);
+      } else if (this.state === 'map') {
+        if (inp.wasPressed('map') || inp.wasPressed('pause') || inp.wasPressed('confirm')) this.state = 'play';
       } else if (this.state === 'pause') {
         if (inp.wasPressed('pause') || inp.wasPressed('confirm')) this.state = 'play';
       } else if (this.state === 'dead') {
