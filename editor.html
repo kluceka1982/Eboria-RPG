@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eboria Karteneditor</title>
+  <link rel="stylesheet" href="css/editor.css">
+</head>
+<body>
+  <header class="topbar">
+    <strong class="logo">EBORIA</strong><span class="sub">Karteneditor</span>
+    <label class="world-name">Welt <input id="world-name" type="text" maxlength="60" spellcheck="false"></label>
+    <div class="actions">
+      <button id="btn-new-world" type="button" title="Neue, leere Welt">Neue Welt</button>
+      <button id="btn-load-sample" type="button" title="Beispielwelt aus data/world.js laden">Beispielwelt</button>
+      <button id="btn-import" type="button" title="Karte (.json) importieren">Import…</button>
+      <button id="btn-export-json" type="button" title="Als versioniertes JSON exportieren">Export JSON</button>
+      <button id="btn-export-js" type="button" title="Als data/world.js exportieren (Standardkarte des Spiels)">Export world.js</button>
+      <button id="btn-save" type="button" title="Im Browser speichern (Strg+S)">Speichern</button>
+      <button id="btn-test" type="button" class="primary" title="Aktuellen Stand im Spiel testen (F5)">▶ Im Spiel testen</button>
+      <button id="btn-help" type="button">Hilfe</button>
+      <a href="index.html" class="button">Zum Spiel</a>
+    </div>
+    <span id="status"></span>
+  </header>
+
+  <div class="layout">
+    <aside class="side left">
+      <section class="panel">
+        <h2>Bildschirme</h2>
+        <ul id="room-list" class="room-list"></ul>
+        <div class="row">
+          <button id="btn-room-new" type="button">+ Neu</button>
+          <button id="btn-room-rename" type="button">Umbenennen</button>
+          <button id="btn-room-dup" type="button">Duplizieren</button>
+          <button id="btn-room-delete" type="button" class="danger">Löschen</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Raum-Eigenschaften</h2>
+        <label class="field">Name <input id="room-name" type="text" maxlength="40" spellcheck="false"></label>
+        <div class="field">ID <code id="room-id"></code></div>
+        <label class="field">Dunkelheit <input id="room-ambient" type="range" min="0" max="100" step="1"> <output id="room-ambient-out"></output></label>
+        <label class="field">Atmosphäre <select id="room-fx"></select></label>
+      </section>
+
+      <section class="panel">
+        <h2>Tiles <span class="legend"><span class="tag-solid">■</span> blockierend</span></h2>
+        <div id="tile-palette"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Start, Gegner &amp; Objekte</h2>
+        <div id="entity-palette"></div>
+      </section>
+    </aside>
+
+    <main class="center">
+      <div class="toolbar">
+        <button type="button" data-tool="brush" title="Pinsel (B) – Klick/Ziehen, Rechtsklick = Boden">Pinsel</button>
+        <button type="button" data-tool="fill" title="Füllen (F)">Füllen</button>
+        <button type="button" data-tool="eraser" title="Radierer (R) – setzt Boden">Radierer</button>
+        <button type="button" data-tool="picker" title="Pipette (I) – auch Alt+Klick">Pipette</button>
+        <button type="button" data-tool="entity" title="Platzieren (E)">Platzieren</button>
+        <button type="button" data-tool="move" title="Auswählen/Verschieben (V)">Verschieben</button>
+        <span class="sep"></span>
+        <label><input id="opt-grid" type="checkbox"> Gitter (G)</label>
+        <label><input id="opt-collision" type="checkbox"> Kollision (C)</label>
+        <label>Zoom <select id="opt-zoom"><option value="1">1×</option><option value="2">2×</option></select></label>
+        <span class="sep"></span>
+        <button id="btn-undo" type="button" title="Rückgängig (Strg+Z)">↶</button>
+        <button id="btn-redo" type="button" title="Wiederholen (Strg+Y)">↷</button>
+      </div>
+      <div class="canvas-wrap"><canvas id="grid-canvas"></canvas></div>
+      <div id="cursor-info" class="cursor-info"></div>
+
+      <section class="panel preview">
+        <h2>Vorschau im Spielmaßstab
+          <span class="controls">
+            <label>Größe <select id="preview-scale"><option value="1">1× (640×360)</option><option value="2">2×</option></select></label>
+            <label><input id="preview-light" type="checkbox"> Licht</label>
+          </span>
+        </h2>
+        <div class="preview-wrap"><canvas id="preview-canvas"></canvas></div>
+      </section>
+    </main>
+
+    <aside class="side right">
+      <section class="panel">
+        <h2>Ausgänge</h2>
+        <div id="exits"></div>
+        <label class="check"><input id="exit-both" type="checkbox"> beidseitig verbinden (Rückweg automatisch setzen)</label>
+        <ul class="exit-legend">
+          <li><span class="sw ok"></span> verbunden</li>
+          <li><span class="sw none"></span> geschlossen (Rand blockiert, kein Ausgang)</li>
+          <li><span class="sw warn"></span> Warnung: einseitig / Rand offen ohne Ausgang / Rand blockiert</li>
+          <li><span class="sw error"></span> Fehler: Zielraum existiert nicht</li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <h2>Prüfung</h2>
+        <ul id="issues" class="issues"></ul>
+      </section>
+
+      <section class="panel help">
+        <details id="help-details" open>
+          <summary>Bedienhilfe</summary>
+          <ol>
+            <li><b>Bildschirm anlegen:</b> „+ Neu“ unter <i>Bildschirme</i>. Neue Räume starten mit Mauerrand.</li>
+            <li><b>Malen:</b> Tile links wählen, dann ins Raster klicken oder ziehen. Rechtsklick setzt Boden. <b>Füllen</b> füllt zusammenhängende Flächen. Alt+Klick nimmt ein Tile auf.</li>
+            <li><b>Begehbar oder blockierend:</b> Tiles mit <span class="tag-solid">■</span> blockieren. „Kollision (C)“ färbt blockierende Felder rot.</li>
+            <li><b>Platzieren:</b> Spielerstart, Gegner oder Objekt wählen und ins Raster klicken. Mit <b>Verschieben (V)</b> zieht man sie an eine andere Stelle. <b>Entf</b> oder Rechtsklick löscht.</li>
+            <li><b>Verbinden:</b> Unter <i>Ausgänge</i> je Rand den Zielraum wählen. Damit man durchgehen kann, müssen die Randfelder auf beiden Seiten begehbar sein (hell markierte Abschnitte im Randbalken).</li>
+            <li><b>Testen:</b> „▶ Im Spiel testen“ (F5) speichert den Stand und startet das Spiel im aktuellen Raum.</li>
+            <li><b>Weitergeben:</b> „Export JSON“ erzeugt eine Datei, die das Spiel mit Taste L lädt. „Export world.js“ als <code>data/world.js</code> speichern, um sie zur Standardkarte zu machen.</li>
+          </ol>
+          <p class="keys">B Pinsel · F Füllen · R Radierer · I Pipette · E Platzieren · V Verschieben · G Gitter · C Kollision · Strg+Z/Y Undo/Redo · Strg+S Speichern</p>
+          <p class="note">Der Arbeitsstand wird automatisch im Browser gespeichert (LocalStorage). Für Sicherungen bitte exportieren.</p>
+        </details>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Gemeinsame Module (identisch zum Spiel) -->
+  <script src="src/shared/namespace.js"></script>
+  <script src="src/shared/constants.js"></script>
+  <script src="src/shared/util.js"></script>
+  <script src="src/shared/storage.js"></script>
+  <script src="src/shared/palette.js"></script>
+  <script src="src/shared/pixel-painter.js"></script>
+  <script src="src/shared/sprite-engine.js"></script>
+  <script src="src/shared/character-rig.js"></script>
+  <script src="src/shared/creature-gen.js"></script>
+  <script src="src/shared/pixel-font.js"></script>
+  <script src="src/shared/sprites.js"></script>
+  <script src="src/shared/tileset.js"></script>
+  <script src="src/shared/lighting.js"></script>
+  <script src="src/shared/particles.js"></script>
+  <script src="src/shared/map-schema.js"></script>
+  <script src="src/shared/room-renderer.js"></script>
+
+  <script src="data/tileset.js"></script>
+  <script src="data/entity-types.js"></script>
+  <script src="data/characters.js"></script>
+  <script src="data/world.js"></script>
+
+  <!-- Editor -->
+  <script src="src/editor/editor-state.js"></script>
+  <script src="src/editor/room-list.js"></script>
+  <script src="src/editor/tile-palette.js"></script>
+  <script src="src/editor/tools.js"></script>
+  <script src="src/editor/grid-editor.js"></script>
+  <script src="src/editor/connections.js"></script>
+  <script src="src/editor/preview.js"></script>
+  <script src="src/editor/io.js"></script>
+  <script src="src/editor/editor-main.js"></script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+/*
+ * HUD und Bildschirm-Overlays: Herzen, Raumname, Steuerungshinweis,
+ * Meldungen, Pause, Tod und Fehlerbildschirm. Alles mit dem Pixelfont.
+ */
+(function () {
+  'use strict';
+
+  const { C, SpriteEngine, PixelFont, Palette } = Eboria.Shared;
+
+  function panel(ctx, x, y, w, h) {
+    ctx.fillStyle = 'rgba(8,6,12,0.82)';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = Palette.css('gold', 2);
+    ctx.fillRect(x, y, w, 1); ctx.fillRect(x, y + h - 1, w, 1);
+    ctx.fillRect(x, y, 1, h); ctx.fillRect(x + w - 1, y, 1, h);
+    ctx.fillStyle = Palette.css('gold', 4);
+    for (const [cx, cy] of [[x, y], [x + w - 2, y], [x, y + h - 2], [x + w - 2, y + h - 2]]) ctx.fillRect(cx, cy, 2, 2);
+  }
+
+  const HUD = {
+    drawBar(ctx, game) {
+      // Hintergrund in Stufen (kein weicher Verlauf)
+      const bands = ['#0b0a10', '#100e16', '#14111b', '#18141f', '#1b1722'];
+      const bh = C.HUD_H / bands.length;
+      bands.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(0, Math.round(i * bh), C.VIEW_W, Math.ceil(bh)); });
+      ctx.fillStyle = Palette.css('gold', 1); ctx.fillRect(0, C.HUD_H - 3, C.VIEW_W, 1);
+      ctx.fillStyle = Palette.css('gold', 3); ctx.fillRect(0, C.HUD_H - 2, C.VIEW_W, 1);
+      ctx.fillStyle = '#050407'; ctx.fillRect(0, C.HUD_H - 1, C.VIEW_W, 1);
+
+      // Herzen (je Herz 2 HP)
+      const p = game.player;
+      if (p) {
+        const hearts = Math.ceil(p.maxHp / 2);
+        for (let i = 0; i < hearts; i++) {
+          const v = p.hp - i * 2;
+          const icon = v >= 2 ? 'icon:heart_full' : v === 1 ? 'icon:heart_half' : 'icon:heart_empty';
+          ctx.drawImage(SpriteEngine.get(icon), 12 + i * 19, 11);
+        }
+        PixelFont.draw(ctx, 'LEBEN', 13 + hearts * 19 + 4, 16, { color: Palette.css('bone', 4) });
+      }
+      if (game.room) {
+        PixelFont.draw(ctx, game.room.name, C.VIEW_W - 14, 12, { color: Palette.css('bone', 6), align: 'right' });
+        PixelFont.draw(ctx, game.worldName || '', C.VIEW_W - 14, 23, { color: Palette.css('stone', 5), align: 'right' });
+      }
+      PixelFont.draw(ctx, 'H: HILFE', C.VIEW_W / 2, 16, { color: Palette.css('stone', 5), align: 'center' });
+    },
+
+    drawHint(ctx, game) {
+      const show = game.showHelp || game.hintTimer > 0;
+      if (!show) return;
+      const L = game.config.keyLabels;
+      const lines = [
+        `BEWEGEN: ${L.move}`,
+        `ANGRIFF: ${L.attack}`,
+        `PAUSE: ${L.pause}   HILFE: ${L.help}`,
+        `KARTE LADEN (.JSON): ${L.loadMap}`,
+      ];
+      const w = 250, h = lines.length * 11 + 14;
+      const x = 10, y = C.VIEW_H - h - 10;
+      ctx.globalAlpha = game.showHelp ? 1 : Math.min(1, game.hintTimer);
+      panel(ctx, x, y, w, h);
+      lines.forEach((l, i) => PixelFont.draw(ctx, l, x + 9, y + 8 + i * 11, { color: Palette.css('bone', 5) }));
+      ctx.globalAlpha = 1;
+    },
+
+    drawToast(ctx, game) {
+      if (!game.toast || game.toast.t <= 0) return;
+      const t = game.toast;
+      const w = PixelFont.measure(t.text) + 20;
+      const x = Math.round((C.VIEW_W - w) / 2), y = C.HUD_H + 10;
+      ctx.globalAlpha = Math.min(1, t.t * 2);
+      panel(ctx, x, y, w, 19);
+      PixelFont.draw(ctx, t.text, C.VIEW_W / 2, y + 6, { color: t.color || Palette.css('gold', 6), align: 'center' });
+      ctx.globalAlpha = 1;
+    },
+
+    drawCenter(ctx, title, sub, color, tint) {
+      ctx.fillStyle = tint || 'rgba(4,3,8,0.7)';
+      ctx.fillRect(0, C.HUD_H, C.VIEW_W, C.FIELD_H);
+      PixelFont.draw(ctx, title, C.VIEW_W / 2, C.VIEW_H / 2 - 18, { scale: 3, color: color || Palette.css('bone', 6), align: 'center' });
+      if (sub) PixelFont.draw(ctx, sub, C.VIEW_W / 2, C.VIEW_H / 2 + 14, { color: Palette.css('bone', 4), align: 'center' });
+    },
+
+    drawError(ctx, game) {
+      ctx.fillStyle = '#0a0709';
+      ctx.fillRect(0, C.HUD_H, C.VIEW_W, C.FIELD_H);
+      PixelFont.draw(ctx, 'KARTE KONNTE NICHT GELADEN WERDEN', C.VIEW_W / 2, C.HUD_H + 22, { scale: 2, color: Palette.css('blood', 6), align: 'center' });
+      let y = C.HUD_H + 56;
+      for (const msg of (game.errors || []).slice(0, 8)) {
+        for (const line of PixelFont.wrap('· ' + msg, C.VIEW_W - 80, 1)) {
+          PixelFont.draw(ctx, line, 40, y, { color: Palette.css('bone', 5) });
+          y += 11;
+        }
+      }
+      PixelFont.draw(ctx, 'ENTER: BEISPIELWELT LADEN    L: ANDERE KARTE (.JSON) WÄHLEN', C.VIEW_W / 2, C.VIEW_H - 30, { color: Palette.css('gold', 5), align: 'center' });
+    },
+
+    draw(ctx, game) {
+      HUD.drawBar(ctx, game);
+      if (game.state === 'error') { HUD.drawError(ctx, game); return; }
+      if (game.state === 'boot') { HUD.drawCenter(ctx, 'EBORIA', 'LADE …'); return; }
+      HUD.drawToast(ctx, game);
+      if (game.state === 'pause') HUD.drawCenter(ctx, 'PAUSE', 'ESC / P: WEITER');
+      if (game.state === 'dead') HUD.drawCenter(ctx, 'DU BIST GEFALLEN', game.deadTimer > 0.8 ? 'ENTER: NEUSTART AM STARTPUNKT' : '', Palette.css('blood', 6), 'rgba(30,2,6,0.62)');
+      HUD.drawHint(ctx, game);
+    },
+  };
+
+  Eboria.Game.HUD = HUD;
+})();

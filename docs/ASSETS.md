@@ -1,0 +1,100 @@
+# Grafiken: Pixel-Engine und eigene Assets
+
+Alle Grafiken werden beim Start **im Code erzeugt**. Das Projekt braucht deshalb
+keine Bilddateien und keine externen URLs. Der Look orientiert sich an 2D-Spielen
+der 32-Bit-Ära: große, fein schattierte Sprites, Materialrampen,
+farbige Outlines, Lichtringe mit Dithering und halbtransparente Effekte.
+
+## Bausteine
+
+| Datei | Aufgabe |
+|---|---|
+| `src/shared/palette.js` | Materialrampen (Stein, Moos, Eisen, Stoff, Glut …), je 5–8 Stufen von dunkel nach hell. |
+| `src/shared/pixel-painter.js` | `Surface`: Zeichnen auf Pixelebene ohne Antialiasing. Ellipse, Kapsel, Rechteck und Polygon werden mit Rampe und Lichtrichtung schattiert (Volumen, Reflexlicht, Glanzpunkt). Dazu kommen Rauschtexturen und die selektive Outline. |
+| `src/shared/character-rig.js` | Baut animierte Figuren aus Körperteilen und Posen. |
+| `src/shared/creature-gen.js` | Prozeduraler Monster-Generator (Seed + Körperbau + Rampen). |
+| `src/shared/sprites.js` | Registriert alle Sprites: Figuren, Gegner, Objekte, Herzen, Schwerthieb. |
+| `src/shared/tileset.js` | Erzeugt Tile-Texturen mit mehreren Varianten, Mauerfronten und -kronen sowie Überhängen. |
+| `src/shared/lighting.js` | Dunkelheit und Lichtquellen in halber Auflösung mit Bayer-Dithering. |
+| `src/shared/sprite-engine.js` | Sprite-Cache, Spiegeln, Treffer-Silhouetten, PNG-Overrides. |
+
+## Neue Figur erzeugen (ohne Zeichnen)
+
+In `data/characters.js` einen Eintrag hinzufügen, z. B. als Kopie von `wanderer`:
+
+```js
+cultist: {
+  template: 'humanoid',
+  frame: { w: 80, h: 72, ox: 40, oy: 64 },
+  body: { legLen: 13, torsoLen: 18, hoodR: 8.5, cloakLen: 26 },
+  ramps: { skin: 'bone', hood: 'ichor', cloak: 'ichor', tunic: 'clothDark', sleeve: 'ichor',
+           legs: 'clothDark', boots: 'leatherDark', belt: 'leatherDark', blade: 'iron', guard: 'iron' },
+  eyes: [255, 120, 60, 255],
+  weapon: { type: 'sword', length: 22 },
+},
+```
+
+Das Ergebnis ist ein Sheet `char:cultist` mit `idle`, `walk` (4 Frames), `attack`
+(3 Frames) und `hurt`, jeweils für die Ansichten `down`, `up` und `side`. Als Gegner
+verwendest du die Figur in `data/entity-types.js` mit `sprite: { character: 'cultist' }`.
+
+## Neues Monster erzeugen
+
+In `data/entity-types.js` einen neuen Gegner mit eigenem Seed und eigenen Rampen anlegen:
+
+```js
+plague_crawler: {
+  name: 'Pestkriecher', hp: 4, speed: 44, damage: 1, behavior: 'wander',
+  hitbox: { w: 26, h: 12 },
+  sprite: { body: 'beetle', seed: 42, ramps: { shell: 'bog', legs: 'bark', eyes: 'ember', belly: 'bone' } },
+  shadow: 34, deathFx: 'ichor',
+},
+```
+
+Verfügbare Körperbauten sind `beetle`, `wisp` und `brute`. Weitere lassen sich in
+`creature-gen.js` → `BODIES` ergänzen.
+
+## Neues Tile
+
+In `data/tileset.js` einen Eintrag mit einer **neuen, stabilen ID** anlegen und
+einen vorhandenen Generator verwenden, z. B. eine moosige Verliesmauer:
+
+```js
+{ id: 16, key: 'wall_crypt', name: 'Gruftmauer', category: 'wall', solid: true, wall: true,
+  gen: 'wall', params: { ramp: 'ash', moss: 'moss' } },
+```
+
+Generatoren: `flagstone`, `soil`, `dungeonFloor`, `water`, `wall`, `deadTree`,
+`boulder`, `pillar`, `bones`, `grassTufts`, `crack`, `rune`.
+
+## Eigene PNG-Grafiken einsetzen
+
+Eigene Pixelgrafiken kommen in den Ordner `assets/`. Fehlt ein Bild oder lädt es
+nicht, verwendet das Spiel automatisch die generierte Grafik. PNGs funktionieren
+auch beim Start per Doppelklick (`file://`).
+
+| Was | Wo eintragen | Format |
+|---|---|---|
+| Tile | `data/tileset.js` → `image: 'assets/tiles/name.png'` | 32×32 px, oder 32×48 px mit 16 px Überhang oben (Baumkrone, Säulenkopf) |
+| Spielerfigur / Figur | `data/characters.js` → `override: { image, frameW, frameH, ox, oy, anims }` | Spritesheet. `anims` ordnet jeder Animation `[Zeile, Anzahl Frames]` zu, z. B. `walk_down: [1, 4]`. Seitenansichten nach rechts zeichnen (links wird gespiegelt) oder `walk_left` getrennt angeben. |
+| Gegner | `data/entity-types.js` → `override: { … }` | wie bei Figuren; Animationen `move`, `idle`, `hurt` |
+| Objekt | `data/entity-types.js` → Objekt → `override: { image }` | Einzelbild, Fußpunkt unten mittig |
+
+Beispiel für den Spieler:
+
+```js
+override: {
+  image: 'assets/sprites/wanderer.png',
+  frameW: 80, frameH: 72, ox: 40, oy: 64,
+  anims: { idle_down: [0, 2], walk_down: [1, 4], attack_down: [2, 3], hurt_down: [3, 1],
+           idle_up: [4, 2], walk_up: [5, 4], attack_up: [6, 3], hurt_up: [7, 1],
+           idle_side: [8, 2], walk_side: [9, 4], attack_side: [10, 3], hurt_side: [11, 1] },
+},
+```
+
+**Stilregeln für eigene Assets:**
+- Tile-Größe 32 px
+- Licht von oben links
+- Farben aus den Rampen in `palette.js`
+- dunkle, farbige Outline statt Schwarz
+- keine halbtransparenten Kantenpixel (keine Glättung)

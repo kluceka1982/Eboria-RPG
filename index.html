@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eboria</title>
+  <link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+  <header id="toolbar">
+    <strong class="logo">EBORIA</strong>
+    <span class="hint">Bewegen: WASD / Pfeile · Angriff: Leertaste / J · Pause: Esc · Hilfe: H · Karte laden: L</span>
+    <span class="spacer"></span>
+    <span id="source-info" class="muted"></span>
+    <span id="scale-info" class="muted"></span>
+    <button id="btn-restart" type="button" title="Neustart am Startpunkt">Neustart</button>
+    <button id="btn-load" type="button" title="Exportierte Karte (.json) laden">Karte laden…</button>
+    <button id="btn-default" type="button">Beispielwelt</button>
+    <a href="editor.html" class="button">Editor öffnen</a>
+  </header>
+
+  <main id="stage">
+    <canvas id="game" width="640" height="360" tabindex="0" aria-label="Spielfeld"></canvas>
+  </main>
+  <ul id="messages" hidden></ul>
+
+  <!-- Reihenfolge ist wichtig: Namespace → Konstanten → gemeinsame Module → Daten → Spiel -->
+  <script src="src/shared/namespace.js"></script>
+  <script src="src/shared/constants.js"></script>
+  <script src="src/shared/util.js"></script>
+  <script src="src/shared/storage.js"></script>
+  <script src="src/shared/palette.js"></script>
+  <script src="src/shared/pixel-painter.js"></script>
+  <script src="src/shared/sprite-engine.js"></script>
+  <script src="src/shared/character-rig.js"></script>
+  <script src="src/shared/creature-gen.js"></script>
+  <script src="src/shared/pixel-font.js"></script>
+  <script src="src/shared/sprites.js"></script>
+  <script src="src/shared/tileset.js"></script>
+  <script src="src/shared/lighting.js"></script>
+  <script src="src/shared/particles.js"></script>
+  <script src="src/shared/map-schema.js"></script>
+  <script src="src/shared/room-renderer.js"></script>
+
+  <script src="data/tileset.js"></script>
+  <script src="data/entity-types.js"></script>
+  <script src="data/characters.js"></script>
+  <script src="data/world.js"></script>
+
+  <script src="src/game/config.js"></script>
+  <script src="src/game/input.js"></script>
+  <script src="src/game/collision.js"></script>
+  <script src="src/game/entities.js"></script>
+  <script src="src/game/enemy-ai.js"></script>
+  <script src="src/game/combat.js"></script>
+  <script src="src/game/world.js"></script>
+  <script src="src/game/renderer.js"></script>
+  <script src="src/game/hud.js"></script>
+  <script src="src/game/game.js"></script>
+  <script src="src/game/main.js"></script>
+</body>
+</html>
