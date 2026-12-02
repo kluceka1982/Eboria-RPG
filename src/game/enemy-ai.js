@@ -23,6 +23,30 @@
       return { x: s.dir[0] * e.type.speed, y: s.dir[1] * e.type.speed };
     },
 
+    /**
+     * Gemächliches Schlendern für Dorfbewohner: nur gerade Richtungen, lange
+     * Pausen, und nie weiter als `leash` Tiles vom Heimatpunkt entfernt.
+     */
+    stroll(e, dt) {
+      const s = e.ai;
+      const leash = (e.type.leash || 3) * 32;
+      const hx = e.home ? e.home.x - e.x : 0, hy = e.home ? e.home.y - e.y : 0;
+      const far = Math.hypot(hx, hy) > leash;
+      s.t = (s.t || 0) - dt;
+      if (s.t <= 0 || s.bumped || (far && !s.homing)) {
+        s.bumped = false;
+        s.homing = far;
+        if (far) {
+          // zurück Richtung Heimat (dominante Achse)
+          s.dir = Math.abs(hx) > Math.abs(hy) ? [Math.sign(hx), 0] : [0, Math.sign(hy)];
+          s.t = 0.6 + Math.random() * 0.6;
+        } else if (Math.random() < 0.55) { s.dir = null; s.t = 1.2 + Math.random() * 2.4; }
+        else { s.dir = DIRS[Math.floor(Math.random() * 4)]; s.t = 0.7 + Math.random() * 1.3; }
+      }
+      if (!s.dir) return { x: 0, y: 0 };
+      return { x: s.dir[0] * e.type.speed, y: s.dir[1] * e.type.speed };
+    },
+
     /** Verfolgt den Spieler innerhalb der Sichtweite, sonst Umherstreifen. */
     chase(e, dt, game) {
       const p = game.player;

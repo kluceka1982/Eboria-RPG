@@ -1,6 +1,7 @@
 /*
- * Vorschau des gewählten Bildschirms im Spielmaßstab (640×360 inkl. HUD-Leiste),
- * gezeichnet mit demselben RoomRenderer und Lichtsystem wie im Spiel.
+ * Vorschau im Spielmaßstab (640×360 inkl. HUD-Leiste), gezeichnet mit demselben
+ * RoomRenderer und Lichtsystem wie im Spiel. Bei großen Räumen zeigt sie den
+ * Ausschnitt um das zuletzt überfahrene Tile (State.previewCam, wie die Spielkamera).
  * Läuft mit ~12 fps, damit Flackerlicht und Animationen sichtbar sind.
  */
 (function () {
@@ -28,7 +29,7 @@
       this.applyScale();
 
       State.on((reason) => {
-        if (['tiles', 'world', 'room-select'].includes(reason)) this.key = null;
+        if (['tiles', 'world', 'room-select', 'room-size'].includes(reason)) this.key = null;
         if (reason !== 'saved') Preview.render(true);
       });
       setInterval(() => Preview.render(), 80); // Animation (Flackerlicht) nur bei sichtbarem Tab
@@ -44,7 +45,9 @@
     render(force) {
       if (!State.world || (document.hidden && !force)) return;
       const ctx = this.ctx, room = State.room();
-      if (this.key !== room.id || !this.layers) { this.layers = RoomRenderer.buildLayers(room); this.key = room.id; }
+      const key = room.id + ':' + room.width + 'x' + room.height;
+      if (this.key !== key || !this.layers) { this.layers = RoomRenderer.buildLayers(room); this.key = key; }
+      const cam = State.previewCam();
       const t = performance.now() / 1000;
 
       // vereinfachte HUD-Leiste
@@ -59,7 +62,9 @@
       const start = s.room === room.id ? s : null;
       ctx.save();
       ctx.beginPath(); ctx.rect(0, C.HUD_H, C.FIELD_W, C.FIELD_H); ctx.clip();
-      RoomRenderer.drawStatic(ctx, room, this.layers, 0, C.HUD_H, { start, time: t });
+      ctx.fillStyle = '#050407';
+      ctx.fillRect(0, C.HUD_H, C.FIELD_W, C.FIELD_H);
+      RoomRenderer.drawStatic(ctx, room, this.layers, -cam.x, C.HUD_H - cam.y, { start, time: t });
       if (State.previewLight) {
         const lights = this.layers.lights.concat(RoomRenderer.entityLights(room));
         if (start) {
@@ -67,7 +72,11 @@
           // Laterne des Spielers (gleiche Werte wie Config.player.lantern im Spiel)
           lights.push({ radius: 96, color: [255, 214, 160], intensity: 0.75, glow: 0.12, x: a.x, y: a.y - 16 });
         }
-        this.light.render(room.ambient, lights, t);
+        // in Bildschirmkoordinaten verschieben, Lichter weit außerhalb weglassen
+        const view = lights
+          .map((l) => Object.assign({}, l, { x: l.x - cam.x, y: l.y - cam.y }))
+          .filter((l) => l.x > -l.radius && l.y > -l.radius && l.x < C.FIELD_W + l.radius && l.y < C.FIELD_H + l.radius);
+        this.light.render(room.ambient, view, t);
         this.light.draw(ctx, 0, C.HUD_H);
       }
       ctx.restore();

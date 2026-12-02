@@ -24,6 +24,25 @@
     <span id="status"></span>
   </header>
 
+  <dialog id="dlg-room-new" class="dialog">
+    <form method="dialog">
+      <h2>Neuer Raum</h2>
+      <label class="field">Name <input id="new-room-name" type="text" maxlength="40" spellcheck="false" required></label>
+      <div class="field">Größe
+        <input id="new-room-w" type="number" step="1"> ×
+        <input id="new-room-h" type="number" step="1"> Tiles
+      </div>
+      <div id="new-room-presets" class="presets"></div>
+      <label class="field">Boden <select id="new-room-floor"></select></label>
+      <label class="field">Rand <select id="new-room-border"></select></label>
+      <p class="hint">Ein Bildschirm sind 20×10 Tiles. Größere Räume scrollen im Spiel.</p>
+      <div class="row end">
+        <button id="btn-new-room-cancel" type="button">Abbrechen</button>
+        <button type="submit" class="primary">Anlegen</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="layout">
     <aside class="side left">
       <section class="panel">
@@ -43,6 +62,20 @@
         <div class="field">ID <code id="room-id"></code></div>
         <label class="field">Dunkelheit <input id="room-ambient" type="range" min="0" max="100" step="1"> <output id="room-ambient-out"></output></label>
         <label class="field">Atmosphäre <select id="room-fx"></select></label>
+        <div class="size-box">
+          <div class="field">Größe
+            <input id="room-w" type="number" step="1" title="Breite in Tiles"> ×
+            <input id="room-h" type="number" step="1" title="Höhe in Tiles"> Tiles
+          </div>
+          <div class="size-row">
+            <div id="room-anchor" class="anchor-grid" title="Anker: dieser Teil des Raums bleibt beim Ändern stehen"></div>
+            <div class="size-side">
+              <div id="room-size-presets" class="presets"></div>
+              <button id="btn-room-resize" type="button">Größe ändern</button>
+            </div>
+          </div>
+          <div id="room-size-hint" class="hint"></div>
+        </div>
       </section>
 
       <section class="panel">
@@ -51,8 +84,13 @@
       </section>
 
       <section class="panel">
-        <h2>Start, Gegner &amp; Objekte</h2>
+        <h2>Figuren &amp; Objekte <span class="legend">✎ mit Text</span></h2>
         <div id="entity-palette"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Auswahl</h2>
+        <div id="inspector" class="inspector"></div>
       </section>
     </aside>
 
@@ -67,7 +105,7 @@
         <span class="sep"></span>
         <label><input id="opt-grid" type="checkbox"> Gitter (G)</label>
         <label><input id="opt-collision" type="checkbox"> Kollision (C)</label>
-        <label>Zoom <select id="opt-zoom"><option value="1">1×</option><option value="2">2×</option></select></label>
+        <label>Zoom <select id="opt-zoom"><option value="0.5">0,5×</option><option value="1">1×</option><option value="2">2×</option></select></label>
         <span class="sep"></span>
         <button id="btn-undo" type="button" title="Rückgängig (Strg+Z)">↶</button>
         <button id="btn-redo" type="button" title="Wiederholen (Strg+Y)">↷</button>
@@ -114,10 +152,13 @@
         <details id="help-details" open>
           <summary>Bedienhilfe</summary>
           <ol>
-            <li><b>Bildschirm anlegen:</b> „+ Neu“ unter <i>Bildschirme</i>. Neue Räume starten mit Mauerrand.</li>
+            <li><b>Raum anlegen:</b> „+ Neu“ unter <i>Bildschirme</i>. Im Dialog Name, Größe (Vorlagen oder frei, 8×6 bis 80×60 Tiles), Boden und Rand wählen.</li>
+            <li><b>Raumgröße:</b> Ein Bildschirm sind 20×10 Tiles. Größere Räume (z. B. 60×30 für ein Dorf) scrollen im Spiel mit dem Spieler. Unter <i>Raum-Eigenschaften</i> Größe eingeben, mit dem <b>Anker</b> festlegen, welcher Teil stehen bleibt, und „Größe ändern“ klicken. Die gestrichelte Linie im Raster zeigt den Ausschnitt der Vorschau. Zoom 0,5× hilft bei großen Räumen.</li>
             <li><b>Malen:</b> Tile links wählen, dann ins Raster klicken oder ziehen. Rechtsklick setzt Boden. <b>Füllen</b> füllt zusammenhängende Flächen. Alt+Klick nimmt ein Tile auf.</li>
             <li><b>Begehbar oder blockierend:</b> Tiles mit <span class="tag-solid">■</span> blockieren. „Kollision (C)“ färbt blockierende Felder rot.</li>
-            <li><b>Platzieren:</b> Spielerstart, Gegner oder Objekt wählen und ins Raster klicken. Mit <b>Verschieben (V)</b> zieht man sie an eine andere Stelle. <b>Entf</b> oder Rechtsklick löscht.</li>
+            <li><b>Platzieren:</b> Spielerstart, Gegner, Objekt oder Dorfbewohner wählen und ins Raster klicken. Mit <b>Verschieben (V)</b> zieht man sie an eine andere Stelle. <b>Entf</b> oder Rechtsklick löscht.</li>
+            <li><b>Texte:</b> Dorfbewohner und Wegweiser (✎) sprechen bzw. zeigen Text, wenn der Spieler davor steht und Leertaste/Enter drückt. Die Figur auswählen und im Panel <i>Auswahl</i> den Text eingeben. Leer bleibt der Standardtext des Typs.</li>
+            <li><b>Gebäude:</b> Dächer, Fachwerkwände, Zäune und Hecken verbinden sich automatisch mit gleichartigen Nachbarn. Ein Haus besteht aus einigen Reihen Dach und einer Reihe Wand mit Fenstern und Tür darunter.</li>
             <li><b>Verbinden:</b> Unter <i>Ausgänge</i> je Rand den Zielraum wählen. Damit man durchgehen kann, müssen die Randfelder auf beiden Seiten begehbar sein (hell markierte Abschnitte im Randbalken).</li>
             <li><b>Weltübersicht:</b> zeigt alle Räume, automatisch aus den Ausgängen angeordnet. Linienfarben wie die Randbalken; Klick auf einen Raum wählt ihn aus.</li>
             <li><b>Testen:</b> „▶ Im Spiel testen“ (F5) speichert den Stand und startet das Spiel im aktuellen Raum.</li>
@@ -164,6 +205,7 @@
   <script src="src/editor/tile-palette.js"></script>
   <script src="src/editor/tools.js"></script>
   <script src="src/editor/grid-editor.js"></script>
+  <script src="src/editor/inspector.js"></script>
   <script src="src/editor/connections.js"></script>
   <script src="src/editor/world-map.js"></script>
   <script src="src/editor/preview.js"></script>

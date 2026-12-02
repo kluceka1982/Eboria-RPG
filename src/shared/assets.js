@@ -11,7 +11,9 @@
  *   sprites: { key, file, kind:'sheet', frameW, frameH, ox, oy, anims:{ name:[zeile, anzahl] } }
  *            { key, file, kind:'image' }                      Einzelbild
  *            { file, kind:'frames', frameW, frameH, keys:{ key:[zeile, anzahl] } }  Frame-Listen
- *   tiles:   { id, file, forms:['normal'] | ['face','top'] }  Zellen 32×48, Spalten = Varianten
+ *   tiles:   { id, file, forms:['normal'] | ['face','top'] | ['m0',…,'m15'] }  Zellen 32×48,
+ *            Spalten = Varianten, Zeilen = Formen (m0–m15 = Nachbarmaske 1=N 2=O 4=S 8=W)
+ *   Dorfbewohner (npc:<typ>) nutzen das Blatt ihrer Figur (char:<figur>).
  */
 (function () {
   'use strict';

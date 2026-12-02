@@ -58,11 +58,12 @@
       const lines = [
         `BEWEGEN: ${L.move}`,
         `ANGRIFF: ${L.attack}`,
+        `SPRECHEN/LESEN: ${L.talk}`,
         `PAUSE: ${L.pause}   HILFE: ${L.help}`,
         `KARTE: ${L.map}`,
         `KARTE LADEN (.JSON): ${L.loadMap}`,
       ];
-      const w = 250, h = lines.length * 11 + 14;
+      const w = Math.max(250, ...lines.map((l) => PixelFont.measure(l) + 18)), h = lines.length * 11 + 14;
       const x = 10, y = C.VIEW_H - h - 10;
       ctx.globalAlpha = game.showHelp ? 1 : Math.min(1, game.hintTimer);
       panel(ctx, x, y, w, h);
@@ -79,6 +80,21 @@
       panel(ctx, x, y, w, 19);
       PixelFont.draw(ctx, t.text, C.VIEW_W / 2, y + 6, { color: t.color || Palette.css('gold', 6), align: 'center' });
       ctx.globalAlpha = 1;
+    },
+
+    /** Textbox unten: Name des Sprechers/Schilds, umbrochener Text, Blätter-Hinweis. */
+    drawDialog(ctx, game) {
+      const d = game.dialog;
+      if (!d) return;
+      const per = Eboria.Game.DIALOG_LINES || 3;
+      const x = 16, w = C.VIEW_W - 32, h = 30 + per * 11 + 4, y = C.VIEW_H - h - 8;
+      panel(ctx, x, y, w, h);
+      PixelFont.draw(ctx, d.name, x + 12, y + 8, { color: Palette.css('gold', 6) });
+      const lines = d.lines.slice(d.page * per, d.page * per + per);
+      lines.forEach((l, i) => PixelFont.draw(ctx, l, x + 12, y + 22 + i * 11, { color: Palette.css('bone', 6) }));
+      const more = (d.page + 1) * per < d.lines.length;
+      const blink = Math.floor(game.time * 2.5) % 2 === 0;
+      PixelFont.draw(ctx, more ? (blink ? 'WEITER ↓' : 'WEITER') : 'SCHLIESSEN', x + w - 12, y + h - 12, { color: Palette.css('stone', 5), align: 'right' });
     },
 
     drawCenter(ctx, title, sub, color, tint) {
@@ -108,6 +124,7 @@
       if (game.state === 'boot') { HUD.drawCenter(ctx, 'EBORIA', 'LADE …'); return; }
       if (game.state === 'map') { Eboria.Game.MapView.drawOverlay(ctx, game); return; }
       HUD.drawToast(ctx, game);
+      if (game.state === 'dialog') { HUD.drawDialog(ctx, game); return; }
       if (game.state === 'pause') HUD.drawCenter(ctx, 'PAUSE', 'ESC / P: WEITER');
       if (game.state === 'dead') HUD.drawCenter(ctx, 'DU BIST GEFALLEN', game.deadTimer > 0.8 ? 'ENTER: NEUSTART AM STARTPUNKT' : '', Palette.css('blood', 6), 'rgba(30,2,6,0.62)');
       HUD.drawHint(ctx, game);

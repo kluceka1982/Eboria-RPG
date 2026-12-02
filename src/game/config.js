@@ -24,6 +24,7 @@
     keyLabels: {
       move: 'WASD / Pfeile',
       attack: 'Leertaste / J',
+      talk: 'Leertaste / Enter (vor Figur oder Schild)',
       pause: 'Esc / P',
       help: 'H',
       map: 'M',

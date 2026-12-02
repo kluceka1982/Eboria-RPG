@@ -3,7 +3,7 @@
  * Änderungs-Events und automatisches Speichern in LocalStorage.
  *
  * Änderungsgründe (für gezieltes Neuzeichnen):
- *   'tiles' | 'entities' | 'exits' | 'rooms' | 'room-select' | 'world' | 'ui' | 'selection'
+ *   'tiles' | 'entities' | 'entity-props' | 'exits' | 'rooms' | 'room-size' | 'room-select' | 'world' | 'ui' | 'selection'
  */
 (function () {
   'use strict';
@@ -18,6 +18,7 @@
     tileId: 0,
     entityBrush: { kind: 'start' },
     selected: null,            // Entity-ID oder 'start'
+    focus: null,               // zuletzt überfahrenes Tile [x, y] (Vorschau-Ausschnitt)
     showGrid: true,
     showCollision: false,
     zoom: 1,
@@ -35,7 +36,7 @@
       this.roomId = world.start && world.rooms.some((r) => r.id === world.start.room) ? world.start.room : world.rooms[0].id;
       const ui = Storage.load(C.STORAGE_EDITOR_UI);
       if (ui) {
-        if (ui.zoom === 1 || ui.zoom === 2) this.zoom = ui.zoom;
+        if ([0.5, 1, 2].includes(ui.zoom)) this.zoom = ui.zoom;
         if (typeof ui.showGrid === 'boolean') this.showGrid = ui.showGrid;
         if (typeof ui.showCollision === 'boolean') this.showCollision = ui.showCollision;
         if (ui.previewScale === 1 || ui.previewScale === 2) this.previewScale = ui.previewScale;
@@ -87,6 +88,7 @@
       if (!this.roomById(id)) return;
       this.roomId = id;
       this.selected = null;
+      this.focus = null;
       this.emit('room-select');
     },
 
@@ -96,6 +98,23 @@
       this.roomId = world.start && this.roomById(world.start.room) ? world.start.room : world.rooms[0].id;
       this.selected = null;
       this.emit('world');
+    },
+
+    /**
+     * Ausschnitt der Vorschau (wie die Kamera im Spiel): folgt dem zuletzt
+     * überfahrenen Tile, sonst dem Spielerstart, sonst der Raummitte.
+     * Am Raumrand begrenzt; kleinere Räume liegen mittig.
+     */
+    previewCam() {
+      const room = this.room(), T = C.TILE;
+      const rw = room.width * T, rh = room.height * T;
+      const s = this.world.start;
+      let fx = rw / 2, fy = rh / 2;
+      const f = this.focus && this.focus[0] >= 0 && this.focus[1] >= 0 && this.focus[0] < room.width && this.focus[1] < room.height ? this.focus : null;
+      if (f) { fx = f[0] * T + T / 2; fy = f[1] * T + T / 2; }
+      else if (s && s.room === room.id) { fx = s.x * T + T / 2; fy = s.y * T + T / 2; }
+      const axis = (focus, size, view) => (size <= view ? Math.round((size - view) / 2) : Math.round(Util.clamp(focus - view / 2, 0, size - view)));
+      return { x: axis(fx, rw, C.FIELD_W), y: axis(fy, rh, C.FIELD_H) };
     },
 
     setTool(tool) { this.tool = tool; this.emit('ui'); },

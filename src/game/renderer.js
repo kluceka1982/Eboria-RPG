@@ -3,6 +3,7 @@
  *  Boden-Layer → Schatten + Figuren/Objekte (nach Y sortiert) → Schwerthieb →
  *  Partikel → Überhänge (Baumkronen) → Licht/Dunkelheit → leuchtende Partikel → HUD
  * Alles in interner Auflösung 640×360; die Skalierung übernimmt CSS (pixelated).
+ * Große Räume werden über die Kamera (game.cam) als Ausschnitt gezeichnet.
  */
 (function () {
   'use strict';
@@ -45,6 +46,15 @@
       return ['idle', Math.floor(p.animT * 1.6)];
     }
 
+    /** Ausschnitt einer Raum-Ebene an der Kamera zeichnen. */
+    drawLayer(ctx, layer, cam, sx, sy) {
+      const x0 = Math.max(0, cam.x), y0 = Math.max(0, cam.y);
+      const w = Math.min(layer.width - x0, C.FIELD_W - (x0 - cam.x));
+      const h = Math.min(layer.height - y0, C.FIELD_H - (y0 - cam.y));
+      if (w <= 0 || h <= 0) return;
+      ctx.drawImage(layer, x0, y0, w, h, x0 - cam.x + sx, y0 - cam.y + C.HUD_H + sy, w, h);
+    }
+
     render(game) {
       const ctx = this.ctx;
       ctx.fillStyle = '#050407';
@@ -58,18 +68,22 @@
         sx = Math.round((Math.random() * 2 - 1) * m);
         sy = Math.round((Math.random() * 2 - 1) * m);
       }
-      const ox = sx, oy = C.HUD_H + sy;
+      const cam = game.cam;
+      const ox = sx - cam.x, oy = C.HUD_H + sy - cam.y; // Raum-Pixel → Bildschirm
 
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, C.HUD_H, C.FIELD_W, C.FIELD_H);
       ctx.clip();
-      ctx.drawImage(game.layers.ground, ox, oy);
+      this.drawLayer(ctx, game.layers.ground, cam, sx, sy);
 
-      // Y-sortierte Zeichenliste
+      // Y-sortierte Zeichenliste (nur, was im Bild ist)
+      const vx0 = cam.x - 64, vx1 = cam.x + C.FIELD_W + 64, vy0 = cam.y - 16, vy1 = cam.y + C.FIELD_H + 80;
+      const visible = (a) => a.x > vx0 && a.x < vx1 && a.y > vy0 && a.y < vy1;
       const list = [];
-      for (const o of game.objects) list.push({ y: o.y, kind: 'obj', ref: o });
-      for (const e of game.enemies) list.push({ y: e.y, kind: 'enemy', ref: e });
+      for (const o of game.objects) if (visible(o)) list.push({ y: o.y, kind: 'obj', ref: o });
+      for (const e of game.enemies) if (visible(e)) list.push({ y: e.y, kind: 'enemy', ref: e });
+      for (const n of game.npcs) if (visible(n)) list.push({ y: n.y, kind: 'npc', ref: n });
       if (!game.player.dead) list.push({ y: game.player.y, kind: 'player', ref: game.player });
       list.sort((a, b) => a.y - b.y);
 
@@ -89,6 +103,11 @@
           const anim = e.knockT > 0 ? 'hurt' : (e.sheet && e.sheet.has('move') ? 'move' : 'walk');
           const fps = e.type.sprite && e.type.sprite.body === 'wisp' ? 6 : 9;
           this.drawActorSprite(ctx, e, anim, Math.floor(e.animT * fps), ox, oy);
+        } else if (it.kind === 'npc') {
+          const n = it.ref;
+          this.drawShadow(ctx, n.x, n.y, n.type.shadow || 22, ox, oy);
+          const anim = n.moving ? 'walk' : 'idle';
+          this.drawActorSprite(ctx, n, anim, Math.floor(n.animT * (n.moving ? 7 : 1.4)), ox, oy);
         } else {
           const p = it.ref;
           this.drawShadow(ctx, p.x, p.y, 22, ox, oy);
@@ -110,12 +129,17 @@
       }
 
       game.particles.draw(ctx, ox, oy, false);
-      ctx.drawImage(game.layers.over, ox, oy);
+      this.drawLayer(ctx, game.layers.over, cam, sx, sy);
 
-      // Licht
-      const lights = game.collectLights();
+      // Licht: Lichtkarte ist bildschirmgroß → Lichter in Bildschirm-Koordinaten
+      const lights = [];
+      for (const L of game.collectLights()) {
+        const x = L.x - cam.x, y = L.y - cam.y, r = L.radius || 0;
+        if (x + r < 0 || y + r < 0 || x - r > C.FIELD_W || y - r > C.FIELD_H) continue;
+        lights.push(Object.assign({}, L, { x, y }));
+      }
       this.light.render(game.room.ambient, lights, game.time);
-      this.light.draw(ctx, ox, oy);
+      this.light.draw(ctx, sx, C.HUD_H + sy);
       game.particles.draw(ctx, ox, oy, true);
 
       if (game.config.debug) this.drawDebug(ctx, game, ox, oy);
@@ -129,6 +153,7 @@
       r(game.player.box(), '#0f0');
       r(game.player.hurtBox(), '#060');
       for (const e of game.enemies) { r(e.box(), '#f00'); r(e.hurtBox(), '#800'); }
+      for (const n of game.npcs) r(n.box(), '#0ff');
       for (const s of game.solids) r(s, '#ff0');
       if (game.player.attack && game.player.attack.phase === 'active') r(Eboria.Game.Combat.attackBox(game.player), '#0ff');
     }

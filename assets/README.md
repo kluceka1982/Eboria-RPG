@@ -10,9 +10,10 @@ im Code (Warnung in der Konsole). Ohne `manifest.js` ist alles generiert.
 ```
 assets/
   manifest.js              Datei → Grafik, Raster, Fußpunkt, Animationen
-  sprites/characters/      Figuren (Spieler: wanderer.png)
+  sprites/characters/      Figuren (Spieler: wanderer.png, Dorfbewohner: villager_*.png)
   sprites/enemies/         Gegner
-  sprites/objects/         Trank, Truhe, Kohlebecken, Startmarker
+  sprites/objects/         Trank, Truhe, Kohlebecken, Startmarker, Fass, Kiste, Laterne,
+                           Marktstand, Wegweiser
   ui/                      Herzen (16×16)
   fx/slash.png             Schwerthieb, 72×72 je Frame, Zeilen: down, up, left, right
   tiles/<key>.png          Tiles (key wie in data/tileset.js)
@@ -33,9 +34,14 @@ assets/
   den Figuren gezeichnet, sonst transparent lassen), darunter die 32×32-Kachel.
 - **Spalten = Varianten.** Das Spiel wählt sie nach Position, damit Flächen nicht gekachelt wirken.
   Die Anzahl ergibt sich aus der Bildbreite (Breite / 32), es gehen also 1 bis beliebig viele.
-- **Zeilen = Formen:** normale Tiles haben 1 Zeile. Mauern haben 2 Zeilen: `face` (Mauerfront,
-  wenn darunter keine Mauer liegt) und `top` (Mauerkrone).
+- **Zeilen = Formen:** normale Tiles haben 1 Zeile. Mauern (auch die Palisade) haben 2 Zeilen:
+  `face` (Mauerfront, wenn darunter keine Mauer liegt) und `top` (Mauerkrone).
+- **Verbindende Tiles** (Dächer, Fachwerkwände, Zäune, Hecken) haben **16 Zeilen** `m0`–`m15`.
+  Die Zahl ist die Nachbarmaske: 1 = Nachbar im Norden, 2 = Osten, 4 = Süden, 8 = Westen
+  (addiert). `m10` ist also ein Stück mit Nachbarn links und rechts (Zaun quer), `m15` eines
+  mitten in der Fläche. Das Spiel wählt die Zeile passend zu den Nachbarn gleicher Gruppe.
 - Hindernisse und Deko enthalten ihren Untergrund (z. B. Moos unter dem Baum) bereits im Bild.
+- Dorfbewohner verwenden das Blatt ihrer Figur in `sprites/characters/` (Animationen `idle` und `walk`).
 
 **Stil:** Licht von oben links, Farben aus den Rampen in `src/shared/palette.js`,
 dunkle farbige Outline statt Schwarz, keine halbtransparenten Kantenpixel.

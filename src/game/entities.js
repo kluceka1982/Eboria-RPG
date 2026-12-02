@@ -59,6 +59,39 @@
     }
   }
 
+  /**
+   * Dorfbewohner: läuft gemächlich um seinen Heimatpunkt, blockiert den Weg,
+   * kann nicht verletzt werden und spricht, wenn man ihn anspricht.
+   */
+  class Npc extends Actor {
+    constructor(spawn, type) {
+      const a = RoomRenderer.anchor(spawn.x, spawn.y);
+      super(a.x, a.y, type.hitbox.w, type.hitbox.h);
+      this.spawnId = spawn.id;
+      this.typeId = spawn.type;
+      this.type = type;
+      this.home = { x: a.x, y: a.y };
+      this.text = spawn.text || '';
+      this.lineIndex = 0;
+      this.ai = {};
+      this.bodyH = 34;
+      this.facing = 'down';
+      this.moving = false;
+      this.talkT = 0; // > 0: bleibt stehen und schaut den Spieler an
+      this.sheet = SpriteEngine.get('npc:' + spawn.type);
+      this.animT = Math.random() * 2;
+    }
+    /** Nächster Satz: eigener Text aus der Karte, sonst reihum aus dem Typ. */
+    nextLine() {
+      if (this.text) return this.text;
+      const lines = this.type.lines || [];
+      if (!lines.length) return '…';
+      const l = lines[this.lineIndex % lines.length];
+      this.lineIndex++;
+      return l;
+    }
+  }
+
   class WorldObject {
     constructor(spawn, type, overrideXY) {
       const a = overrideXY || RoomRenderer.anchor(spawn.x, spawn.y);
@@ -71,6 +104,7 @@
       this.animT = Math.random() * 3;
       this.sheet = SpriteEngine.get('obj:' + (type.sprite || spawn.type));
       this.emitT = 0;
+      this.text = spawn.text || '';
     }
     box() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
     /** Größere Zone, um das Objekt mit dem Schwert zu treffen. */
@@ -78,5 +112,5 @@
     solidRect() { return this.type.solid ? Object.assign(this.box(), { owner: this }) : null; }
   }
 
-  Eboria.Game.Entities = { Actor, Player, Enemy, WorldObject };
+  Eboria.Game.Entities = { Actor, Player, Enemy, Npc, WorldObject };
 })();

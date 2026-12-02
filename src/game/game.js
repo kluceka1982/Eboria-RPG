@@ -1,14 +1,20 @@
 /*
- * Spielschleife und Zustände (boot, play, pause, dead, error).
+ * Spielschleife und Zustände (boot, play, pause, map, dialog, dead, error).
  * Logik läuft mit festen 60 Hz (Accumulator), gezeichnet wird pro Animationsframe.
+ *
+ * Kamera: Räume dürfen größer als der Bildschirm (640×320) sein. this.cam ist
+ * die linke obere Ecke des sichtbaren Ausschnitts in Raum-Pixeln; sie folgt dem
+ * Spieler und bleibt am Raumrand stehen. Kleinere Räume werden mittig gezeigt.
  */
 (function () {
   'use strict';
 
-  const { C, Particles, RoomRenderer, WorldLayout } = Eboria.Shared;
+  const { C, Particles, RoomRenderer, WorldLayout, PixelFont } = Eboria.Shared;
   const { Input, Config, Renderer, Collision, Combat, EnemyAI, World } = Eboria.Game;
   const { Player } = Eboria.Game.Entities;
   const STEP = 1 / 60;
+  const DIALOG_TEXT_W = C.VIEW_W - 72;
+  const DIALOG_LINES = 3;
 
   class Game {
     constructor(canvas) {
@@ -24,8 +30,10 @@
       this.hitstop = 0;
       this.shake = 0;
       this.toast = null;
+      this.dialog = null;
+      this.cam = { x: 0, y: 0 };
       this.layerCache = new Map();
-      this.enemies = []; this.objects = []; this.solids = [];
+      this.enemies = []; this.objects = []; this.npcs = []; this.solids = []; this.npcSolids = [];
       this.player = null;
       this.room = null;
       this.errors = [];
@@ -56,11 +64,13 @@
       this.ws.reset();
       const s = this.world.start;
       const startRoom = this.startRoomOverride || s.room;
+      const room = this.ws.room(startRoom);
       this.player = new Player(0, 0, Config.player);
       this.player.facing = s.facing || 'down';
       let a;
       if (startRoom === s.room) a = RoomRenderer.anchor(s.x, s.y);
-      else a = RoomRenderer.anchor(Math.floor(C.ROOM_W / 2), Math.floor(C.ROOM_H / 2));
+      else a = RoomRenderer.anchor(Math.floor(room.width / 2), Math.floor(room.height / 2));
+      this.dialog = null;
       World.enterRoom(this, startRoom, a.x, a.y);
       this.state = 'play';
       this.deadTimer = 0;
@@ -72,6 +82,21 @@
     }
 
     showToast(text, color, duration) { this.toast = { text, color, t: duration || 2.2 }; }
+
+    /* ---------- Kamera ---------- */
+
+    /** Kamera auf den Spieler ausrichten (ganzzahlig, am Raumrand begrenzt). */
+    updateCamera() {
+      if (!this.room || !this.player) return;
+      const RW = this.room.width * C.TILE, RH = this.room.height * C.TILE;
+      const p = this.player;
+      const axis = (size, view, focus) => {
+        if (size <= view) return -Math.floor((view - size) / 2); // kleiner Raum: mittig
+        return Math.max(0, Math.min(size - view, Math.round(focus - view / 2)));
+      };
+      this.cam.x = axis(RW, C.FIELD_W, p.x);
+      this.cam.y = axis(RH, C.FIELD_H, p.y - 16);
+    }
 
     /* ---------- Schleife ---------- */
 
@@ -97,6 +122,8 @@
         if (inp.wasPressed('pause')) this.state = 'pause';
         else if (inp.wasPressed('map')) this.state = 'map';
         else this.stepPlay(dt);
+      } else if (this.state === 'dialog') {
+        this.stepDialog(dt);
       } else if (this.state === 'map') {
         if (inp.wasPressed('map') || inp.wasPressed('pause') || inp.wasPressed('confirm')) this.state = 'play';
       } else if (this.state === 'pause') {
@@ -119,15 +146,81 @@
 
     stepPlay(dt) {
       if (this.hitstop > 0) { this.hitstop -= dt; return; }
+      World.refreshNpcSolids(this);
       this.updatePlayer(dt);
+      if (this.state !== 'play') return; // Dialog wurde geöffnet
       this.updateEnemies(dt);
+      this.updateNpcs(dt);
       this.updateObjects(dt);
       Combat.resolve(this);
       this.checkPickups();
       if (this.state === 'play') World.checkTransition(this);
-      this.particles.ambient(this.room.fx, dt, C.FIELD_W, C.FIELD_H);
+      this.updateCamera();
+      this.particles.ambient(this.room.fx, dt, { x: this.cam.x, y: this.cam.y, w: C.FIELD_W, h: C.FIELD_H });
       this.particles.update(dt);
       if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 14);
+    }
+
+    /** Dialog offen: Welt steht still (außer Animationen), Taste blättert weiter. */
+    stepDialog(dt) {
+      const inp = this.input;
+      const d = this.dialog;
+      for (const n of this.npcs) n.animT += dt;
+      for (const o of this.objects) o.animT += dt;
+      this.particles.update(dt);
+      if (!d) { this.state = 'play'; return; }
+      d.t += dt;
+      if (d.t < 0.15) return; // versehentliches Doppel-Drücken abfangen
+      if (inp.wasPressed('pause')) { this.closeDialog(); return; }
+      if (inp.wasPressed('attack') || inp.wasPressed('confirm')) {
+        if ((d.page + 1) * DIALOG_LINES < d.lines.length) { d.page++; d.t = 0; }
+        else this.closeDialog();
+      }
+    }
+
+    closeDialog() {
+      if (this.dialog && this.dialog.npc) this.dialog.npc.talkT = 1.2;
+      this.dialog = null;
+      this.state = 'play';
+    }
+
+    /** NPC oder lesbares Objekt direkt vor dem Spieler? */
+    findInteractable() {
+      const p = this.player;
+      const reach = 22, width = 26, cy = p.y - 14;
+      let box;
+      switch (p.facing) {
+        case 'right': box = { x: p.x + 4, y: cy - width / 2, w: reach, h: width }; break;
+        case 'left':  box = { x: p.x - 4 - reach, y: cy - width / 2, w: reach, h: width }; break;
+        case 'down':  box = { x: p.x - width / 2, y: p.y - 6, w: width, h: reach }; break;
+        default:      box = { x: p.x - width / 2, y: p.y - 18 - reach, w: width, h: reach };
+      }
+      const hit = (b) => box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y;
+      for (const n of this.npcs) if (hit(n.hurtBox())) return { npc: n };
+      for (const o of this.objects) if (o.type.readable && hit(o.hitZone())) return { obj: o };
+      return null;
+    }
+
+    /** Dialogfenster öffnen (Text wird für die Textbox umbrochen). */
+    openDialog(target) {
+      let name, text;
+      if (target.npc) {
+        const n = target.npc, p = this.player;
+        name = n.type.name;
+        text = n.nextLine();
+        const dx = p.x - n.x, dy = p.y - n.y;
+        n.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+        n.moving = false;
+        n.ai.dir = null;
+      } else {
+        const o = target.obj;
+        name = o.type.name;
+        text = o.text || o.type.text || '…';
+      }
+      const lines = [];
+      for (const para of String(text).split(/\n/)) lines.push(...PixelFont.wrap(para, DIALOG_TEXT_W, 1));
+      this.dialog = { name, lines: lines.length ? lines : ['…'], page: 0, t: 0, npc: target.npc || null };
+      this.state = 'dialog';
     }
 
     updatePlayer(dt) {
@@ -143,6 +236,11 @@
         Collision.moveActor(p, p.kvx * dt, p.kvy * dt, ctx);
         p.kvx *= 0.86; p.kvy *= 0.86;
         return;
+      }
+      // Sprechen/Lesen hat Vorrang vor dem Schwerthieb
+      if (!p.attack && (inp.wasPressed('attack') || inp.wasPressed('confirm'))) {
+        const target = this.findInteractable();
+        if (target) { this.openDialog(target); return; }
       }
       if (inp.wasPressed('attack')) Combat.startAttack(p, Config.attacks.sword);
       if (p.attack) { Combat.updateAttack(p, dt); return; }
@@ -179,6 +277,24 @@
       }
     }
 
+    updateNpcs(dt) {
+      if (!this.npcs.length) return;
+      const ctx = World.npcCtx(this);
+      for (const n of this.npcs) {
+        n.animT += dt;
+        n.moving = false;
+        if (n.talkT > 0) { n.talkT -= dt; continue; }
+        const v = EnemyAI.update(n, dt, this);
+        if (!v.x && !v.y) continue;
+        const ox = n.x, oy = n.y;
+        const res = Collision.moveActor(n, v.x * dt, v.y * dt, ctx);
+        if (res.hitX || res.hitY) n.ai.bumped = true;
+        n.moving = Math.abs(n.x - ox) + Math.abs(n.y - oy) > 0.01;
+        n.facing = Math.abs(v.x) > Math.abs(v.y) ? (v.x > 0 ? 'right' : 'left') : (v.y > 0 ? 'down' : 'up');
+      }
+      World.refreshNpcSolids(this);
+    }
+
     updateObjects(dt) {
       for (const o of this.objects) {
         o.animT += dt;
@@ -208,7 +324,7 @@
       }
     }
 
-    /** Alle Lichtquellen für diesen Frame. */
+    /** Alle Lichtquellen für diesen Frame (in Raum-Pixeln). */
     collectLights() {
       const L = this.layers.lights.slice();
       for (const o of this.objects) {
@@ -269,4 +385,5 @@
 
   Eboria.Game.Game = Game;
   Eboria.Game.STEP = STEP;
+  Eboria.Game.DIALOG_LINES = DIALOG_LINES;
 })();

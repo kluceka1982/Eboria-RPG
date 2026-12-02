@@ -1,20 +1,25 @@
 /*
- * Welt & Bildschirmwechsel.
+ * Welt & Raumwechsel.
  *
  * WorldState merkt sich pro Raum-ID, welche Gegner besiegt, welche Objekte
  * eingesammelt und welche Truhen geöffnet wurden. Beim Wiederbetreten eines
  * Raums bleiben diese weg; lebende Gegner starten wieder an ihrer Position.
  *
- * Verlässt der Spieler den Bildschirm über einen Rand mit Ausgang, wird sofort
- * (ohne Scrollen) der Zielraum geladen und der Spieler am gegenüberliegenden
- * Rand mit gleicher Quer-Koordinate platziert.
+ * Räume können größer als der Bildschirm sein – dann scrollt die Kamera
+ * (Game.updateCamera). Verlässt der Spieler den Raum über einen Rand mit
+ * Ausgang, wird sofort der Zielraum geladen und der Spieler am
+ * gegenüberliegenden Rand platziert: gleiche Quer-Koordinate (auf den
+ * Zielraum begrenzt), dann das nächste begehbare Randfeld. So funktionieren
+ * auch Übergänge zwischen verschieden großen Räumen (z. B. 20×10 ↔ 60×30).
  */
 (function () {
   'use strict';
 
-  const { C, RoomRenderer, Storage } = Eboria.Shared;
-  const { Enemy, WorldObject } = Eboria.Game.Entities;
+  const { C, RoomRenderer, Storage, Tileset } = Eboria.Shared;
+  const { Enemy, WorldObject, Npc } = Eboria.Game.Entities;
   const Collision = Eboria.Game.Collision;
+  const T = C.TILE;
+  const LAYER_CACHE_MAX = 6; // große Räume erzeugen große Canvases
 
   class WorldState {
     constructor(world) {
@@ -63,12 +68,37 @@
   const World = {
     WorldState,
 
+    /** Raumgröße in Pixeln. */
+    roomPx(room) { return { w: room.width * T, h: room.height * T }; },
+
     /** Kollisionskontext für den Spieler im aktuellen Raum. */
     playerCtx(game) {
-      return { room: game.room, solids: game.solids, exits: game.room.exits, canExit: true };
+      return { room: game.room, solids: game.solids.concat(game.npcSolids || []), exits: game.room.exits, canExit: true };
     },
     enemyCtx(game) {
-      return { room: game.room, solids: game.solids, exits: null, canExit: false };
+      return { room: game.room, solids: game.solids.concat(game.npcSolids || []), exits: null, canExit: false };
+    },
+    /** Dorfbewohner weichen auch dem Spieler aus. */
+    npcCtx(game) {
+      const p = game.player;
+      const extra = p && !p.dead ? [Object.assign(p.box(), { owner: p })] : [];
+      return { room: game.room, solids: game.solids.concat(game.npcSolids || [], extra), exits: null, canExit: false };
+    },
+
+    /** Kollisionsrechtecke der Dorfbewohner (pro Logikschritt neu). */
+    refreshNpcSolids(game) {
+      game.npcSolids = (game.npcs || []).map((n) => Object.assign(n.box(), { owner: n }));
+    },
+
+    /** Ebenen eines Raums aus dem Cache (höchstens LAYER_CACHE_MAX Räume, LRU). */
+    layersFor(game, room) {
+      const cache = game.layerCache;
+      let layers = cache.get(room.id);
+      if (layers) { cache.delete(room.id); cache.set(room.id, layers); return layers; }
+      layers = RoomRenderer.buildLayers(room);
+      cache.set(room.id, layers);
+      while (cache.size > LAYER_CACHE_MAX) cache.delete(cache.keys().next().value);
+      return layers;
     },
 
     /** Raum betreten und Spieler an (x,y) platzieren. */
@@ -79,13 +109,15 @@
       const st = game.ws.state(roomId);
       game.ws.discover(roomId);
       game.room = room;
-      if (!game.layerCache.has(roomId)) game.layerCache.set(roomId, RoomRenderer.buildLayers(room));
-      game.layers = game.layerCache.get(roomId);
+      game.layers = World.layersFor(game, room);
 
       game.enemies = [];
       game.objects = [];
+      game.npcs = [];
       for (const e of room.entities) {
-        if (e.kind === 'enemy' && !st.defeated.has(e.id) && types.enemies[e.type]) {
+        if (e.kind === 'npc' && types.npcs && types.npcs[e.type]) {
+          game.npcs.push(new Npc(e, types.npcs[e.type]));
+        } else if (e.kind === 'enemy' && !st.defeated.has(e.id) && types.enemies[e.type]) {
           game.enemies.push(new Enemy(e, types.enemies[e.type]));
         } else if (e.kind === 'object' && !st.collected.has(e.id) && types.objects[e.type]) {
           const o = new WorldObject(e, types.objects[e.type]);
@@ -94,6 +126,7 @@
         }
       }
       World.refreshSolids(game);
+      World.refreshNpcSolids(game);
       // Beute bereits geöffneter Truhen erneut auslegen, falls noch nicht eingesammelt
       for (const o of game.objects.slice()) {
         if (o.opened && o.type.loot && !st.collected.has(o.spawnId + ':loot')) World.spawnLoot(game, o);
@@ -104,6 +137,8 @@
       p.x = x; p.y = y;
       p.kvx = p.kvy = 0; p.knockT = 0; p.attack = null;
       Collision.findFree(p, World.playerCtx(game), preferAxis);
+      game.dialog = null;
+      if (game.updateCamera) game.updateCamera();
       game.onRoomEntered(room);
     },
 
@@ -130,30 +165,60 @@
       return loot;
     },
 
-    /** Prüft, ob der Spieler den Bildschirm verlässt, und wechselt ggf. den Raum. */
+    /**
+     * Ankunftsposition (Fußpunkt in Pixeln) im Zielraum, wenn der Spieler den
+     * Quellraum in Richtung dir verlässt. crossPx = Quer-Koordinate in Pixeln
+     * (x bei Nord/Süd, Körpermitte y bei Ost/West). Liegt dort am
+     * gegenüberliegenden Rand kein begehbares Feld, wird das nächste gesucht.
+     */
+    arrivalPoint(target, dir, crossPx, actor) {
+      const { w: RW, h: RH } = World.roomPx(target);
+      const m = 1;
+      const vertical = dir === 'north' || dir === 'south'; // Quer-Achse = x
+      const edge = C.OPPOSITE[dir];
+      const len = vertical ? target.width : target.height;
+      const want = Math.max(0, Math.min(len - 1, Math.floor(crossPx / T)));
+      const open = (i) => {
+        const x = edge === 'west' ? 0 : edge === 'east' ? target.width - 1 : i;
+        const y = edge === 'north' ? 0 : edge === 'south' ? target.height - 1 : i;
+        return !Tileset.isSolid(target.tiles[y][x]);
+      };
+      let cell = want;
+      if (!open(want)) {
+        for (let d = 1; d < len; d++) {
+          if (want - d >= 0 && open(want - d)) { cell = want - d; break; }
+          if (want + d < len && open(want + d)) { cell = want + d; break; }
+        }
+      }
+      // Quer-Koordinate beibehalten, wenn sie im gewählten Feld liegt, sonst Feldmitte
+      let cross = Math.max(0, Math.min((vertical ? RW : RH) - 1, crossPx));
+      if (Math.floor(cross / T) !== cell) cross = cell * T + T / 2;
+      if (vertical) return { x: cross, y: dir === 'north' ? RH - m : actor.h + m };
+      return { x: dir === 'west' ? RW - actor.w / 2 - m : actor.w / 2 + m, y: cross + actor.h / 2 };
+    },
+
+    /** Prüft, ob der Spieler den Raum verlässt, und wechselt ggf. den Raum. */
     checkTransition(game) {
       const p = game.player;
+      const { w: RW, h: RH } = World.roomPx(game.room);
       const cx = p.x, cy = p.y - p.h / 2;
       let dir = null;
       if (cx < 0) dir = 'west';
-      else if (cx > C.FIELD_W) dir = 'east';
+      else if (cx > RW) dir = 'east';
       else if (cy < 0) dir = 'north';
-      else if (cy > C.FIELD_H) dir = 'south';
+      else if (cy > RH) dir = 'south';
       if (!dir) return false;
-      const target = game.room.exits[dir];
-      if (!target || !game.ws.room(target)) {
-        // Sollte durch die Kollision nicht passieren – zur Sicherheit zurück ins Feld
-        p.x = Math.max(p.w / 2, Math.min(C.FIELD_W - p.w / 2, p.x));
-        p.y = Math.max(p.h, Math.min(C.FIELD_H, p.y));
+      const targetId = game.room.exits[dir];
+      const target = targetId ? game.ws.room(targetId) : null;
+      if (!target) {
+        // Sollte durch die Kollision nicht passieren – zur Sicherheit zurück in den Raum
+        p.x = Math.max(p.w / 2, Math.min(RW - p.w / 2, p.x));
+        p.y = Math.max(p.h, Math.min(RH, p.y));
         return false;
       }
-      let nx = p.x, ny = p.y;
-      const m = 1;
-      if (dir === 'east') nx = p.w / 2 + m;
-      if (dir === 'west') nx = C.FIELD_W - p.w / 2 - m;
-      if (dir === 'north') ny = C.FIELD_H - m;
-      if (dir === 'south') ny = p.h + m;
-      World.enterRoom(game, target, nx, ny, dir === 'east' || dir === 'west' ? 'y' : 'x');
+      const cross = dir === 'north' || dir === 'south' ? p.x : cy;
+      const a = World.arrivalPoint(target, dir, cross, p);
+      World.enterRoom(game, targetId, a.x, a.y, dir === 'east' || dir === 'west' ? 'y' : 'x');
       return true;
     },
   };

@@ -1,6 +1,7 @@
 /*
- * Raster-Canvas des Editors: zeigt den gewählten Raum mit Gitter,
- * Kollisions-Overlay, Entities und farbigen Randbalken für die Ausgänge.
+ * Raster-Canvas des Editors: zeigt den gewählten Raum (beliebige Größe) mit
+ * Gitter, Kollisions-Overlay, Entities, farbigen Randbalken für die Ausgänge
+ * und – bei Räumen größer als ein Bildschirm – dem Ausschnitt der Vorschau.
  * Mausbedienung wird an tools.js weitergereicht.
  */
 (function () {
@@ -11,7 +12,7 @@
   const Tools = Eboria.Editor.Tools;
   const $ = (id) => document.getElementById(id);
   const T = C.TILE;
-  const M = 18; // Rand (in 1×-Pixeln) für die Ausgangs-Balken
+  const M = 18; // Rand in Bildschirmpixeln für die Ausgangs-Balken (unabhängig vom Zoom)
 
   const STATUS = {
     ok:      { color: '#4caf63', label: (t) => '→ ' + t },
@@ -23,6 +24,12 @@
     invalid: { color: '#e04848', label: (t) => '✖ Raum fehlt: ' + t },
   };
 
+  function typeDef(e) {
+    const types = Eboria.Data.entityTypes || {};
+    const table = e.kind === 'enemy' ? types.enemies : e.kind === 'npc' ? types.npcs : types.objects;
+    return (table || {})[e.type] || null;
+  }
+
   const GridEditor = {
     canvas: null, ctx: null, scene: null, sctx: null,
     layers: null, layersKey: null,
@@ -32,9 +39,7 @@
       this.canvas = $('grid-canvas');
       this.ctx = this.canvas.getContext('2d');
       this.scene = document.createElement('canvas');
-      this.scene.width = C.FIELD_W; this.scene.height = C.FIELD_H;
       this.sctx = this.scene.getContext('2d');
-      this.sctx.imageSmoothingEnabled = false;
 
       const cv = this.canvas;
       cv.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -48,6 +53,7 @@
         const [tx, ty] = this.toTile(e);
         const changed = !this.hover || this.hover[0] !== tx || this.hover[1] !== ty;
         this.hover = [tx, ty];
+        if (MapSchema.inRoom(State.room(), tx, ty)) State.focus = [tx, ty];
         if (this.pointerDown && changed) Tools.handle('drag', tx, ty, e);
         if (changed) { this.render(); this.updateInfo(); }
       });
@@ -62,35 +68,46 @@
       cv.addEventListener('pointerleave', () => { this.hover = null; this.render(); this.updateInfo(); });
 
       State.on((reason) => {
-        if (['tiles', 'world', 'room-select'].includes(reason)) this.layersKey = null;
-        if (reason === 'ui') this.resize();
+        if (['tiles', 'world', 'room-select', 'room-size'].includes(reason)) this.layersKey = null;
         if (reason !== 'saved') { this.render(); this.updateInfo(); }
       });
-      this.resize();
+      this.render();
+    },
+
+    /** Raumgröße in Pixeln (1×). */
+    roomPx() {
+      const r = State.room();
+      return { w: r.width * T, h: r.height * T };
     },
 
     resize() {
-      const z = State.zoom;
-      const w = (C.FIELD_W + 2 * M) * z, h = (C.FIELD_H + 2 * M) * z;
+      const z = State.zoom, px = this.roomPx();
+      const w = Math.round(px.w * z) + 2 * M, h = Math.round(px.h * z) + 2 * M;
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w; this.canvas.height = h;
-        this.ctx.imageSmoothingEnabled = false;
       }
+      if (this.scene.width !== px.w || this.scene.height !== px.h) {
+        this.scene.width = px.w; this.scene.height = px.h;
+        this.sctx.imageSmoothingEnabled = false;
+      }
+      // Verkleinert (0,5×) wird geglättet, sonst bleiben die Pixel scharf
+      this.ctx.imageSmoothingEnabled = z < 1;
     },
 
     toTile(e) {
       const r = this.canvas.getBoundingClientRect();
-      const z = State.zoom;
-      const px = ((e.clientX - r.left) * (this.canvas.width / r.width)) / z - M;
-      const py = ((e.clientY - r.top) * (this.canvas.height / r.height)) / z - M;
-      return [Math.floor(px / T), Math.floor(py / T)];
+      const s = T * State.zoom;
+      const px = (e.clientX - r.left) * (this.canvas.width / r.width) - M;
+      const py = (e.clientY - r.top) * (this.canvas.height / r.height) - M;
+      return [Math.floor(px / s), Math.floor(py / s)];
     },
 
     getLayers() {
       const room = State.room();
-      if (!this.layers || this.layersKey !== room.id) {
+      const key = room.id + ':' + room.width + 'x' + room.height;
+      if (!this.layers || this.layersKey !== key) {
         this.layers = RoomRenderer.buildLayers(room);
-        this.layersKey = room.id;
+        this.layersKey = key;
       }
       return this.layers;
     },
@@ -99,20 +116,23 @@
       if (!this.ctx || !State.world) return;
       this.resize();
       const ctx = this.ctx, z = State.zoom, room = State.room();
+      const px = this.roomPx(), W = px.w * z, H = px.h * z;
       const layers = this.getLayers();
       ctx.fillStyle = '#0c0b10';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
-      // Szene in 1× zeichnen, dann ohne Glättung hochskalieren
-      this.sctx.clearRect(0, 0, C.FIELD_W, C.FIELD_H);
+      // Szene in 1× zeichnen, dann skaliert übertragen
+      this.sctx.clearRect(0, 0, px.w, px.h);
       const s = State.world.start;
       RoomRenderer.drawStatic(this.sctx, room, layers, 0, 0, { start: s.room === room.id ? s : null });
-      ctx.drawImage(this.scene, M * z, M * z, C.FIELD_W * z, C.FIELD_H * z);
+      ctx.drawImage(this.scene, M, M, W, H);
+      ctx.imageSmoothingEnabled = false;
 
-      const X = (tx) => (M + tx * T) * z, Y = (ty) => (M + ty * T) * z, S = T * z;
+      const S = T * z;
+      const X = (tx) => M + tx * S, Y = (ty) => M + ty * S;
 
       if (State.showCollision) {
-        for (let y = 0; y < C.ROOM_H; y++) for (let x = 0; x < C.ROOM_W; x++) {
+        for (let y = 0; y < room.height; y++) for (let x = 0; x < room.width; x++) {
           const solid = Tileset.isSolid(room.tiles[y][x]);
           ctx.fillStyle = solid ? 'rgba(230,50,50,0.38)' : 'rgba(80,220,120,0.10)';
           ctx.fillRect(X(x), Y(y), S, S);
@@ -120,21 +140,38 @@
       }
       if (State.showGrid) {
         ctx.fillStyle = 'rgba(255,255,255,0.10)';
-        for (let x = 0; x <= C.ROOM_W; x++) ctx.fillRect(X(x), Y(0), 1, C.FIELD_H * z);
-        for (let y = 0; y <= C.ROOM_H; y++) ctx.fillRect(X(0), Y(y), C.FIELD_W * z, 1);
+        for (let x = 0; x <= room.width; x++) ctx.fillRect(Math.round(X(x)), M, 1, H);
+        for (let y = 0; y <= room.height; y++) ctx.fillRect(M, Math.round(Y(y)), W, 1);
+        // Bildschirmgrenzen (alle 20×10 Tiles) etwas kräftiger
+        if (room.width > C.SCREEN_W || room.height > C.SCREEN_H) {
+          ctx.fillStyle = 'rgba(255,230,160,0.18)';
+          for (let x = C.SCREEN_W; x < room.width; x += C.SCREEN_W) ctx.fillRect(Math.round(X(x)), M, 1, H);
+          for (let y = C.SCREEN_H; y < room.height; y += C.SCREEN_H) ctx.fillRect(M, Math.round(Y(y)), W, 1);
+        }
+      }
+
+      // Ausschnitt der Vorschau (nur wenn der Raum größer als ein Bildschirm ist)
+      if (px.w > C.FIELD_W || px.h > C.FIELD_H) {
+        const cam = State.previewCam();
+        ctx.save();
+        ctx.strokeStyle = 'rgba(95,211,255,0.85)';
+        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(M + cam.x * z) + 0.5, Math.round(M + cam.y * z) + 0.5, Math.round(C.FIELD_W * z) - 1, Math.round(C.FIELD_H * z) - 1);
+        ctx.restore();
       }
 
       // Hover-Vorschau
       if (this.hover) {
         const [hx, hy] = this.hover;
-        if (hx >= 0 && hy >= 0 && hx < C.ROOM_W && hy < C.ROOM_H) {
+        if (MapSchema.inRoom(room, hx, hy)) {
           if (State.tool === 'brush' || State.tool === 'fill') {
             const th = Tileset.thumbnail(State.tileId);
             if (th) { ctx.globalAlpha = 0.6; ctx.drawImage(th, X(hx), Y(hy), S, S); ctx.globalAlpha = 1; }
           }
           ctx.strokeStyle = '#ffe6a0';
           ctx.lineWidth = 1;
-          ctx.strokeRect(X(hx) + 0.5, Y(hy) + 0.5, S - 1, S - 1);
+          ctx.strokeRect(Math.round(X(hx)) + 0.5, Math.round(Y(hy)) + 0.5, Math.round(S) - 1, Math.round(S) - 1);
         }
       }
 
@@ -147,33 +184,34 @@
         ctx.lineWidth = 1;
       }
 
-      this.drawEdges(ctx, room, z);
+      this.drawEdges(ctx, room, z, W, H);
     },
 
     /** Randbalken: Status je Ausgang + hellere Abschnitte an begehbaren Randfeldern. */
-    drawEdges(ctx, room, z) {
+    drawEdges(ctx, room, z, W, H) {
       const analysis = MapSchema.analyzeConnections(State.world).rooms[room.id];
-      const bw = (M - 6) * z;
-      ctx.font = `${10 * z}px system-ui, sans-serif`;
+      const bw = M - 6, S = T * z;
+      ctx.font = '10px system-ui, sans-serif';
       ctx.textBaseline = 'middle';
       for (const d of C.DIRS) {
         const a = analysis[d];
         const st = STATUS[a.status] || STATUS.none;
         const target = a.target ? (State.roomById(a.target) ? State.roomById(a.target).name : a.target) : '';
         let rect;
-        if (d === 'north') rect = [M * z, 3 * z, C.FIELD_W * z, bw];
-        if (d === 'south') rect = [M * z, (M + C.FIELD_H + 3) * z, C.FIELD_W * z, bw];
-        if (d === 'west') rect = [3 * z, M * z, bw, C.FIELD_H * z];
-        if (d === 'east') rect = [(M + C.FIELD_W + 3) * z, M * z, bw, C.FIELD_H * z];
+        if (d === 'north') rect = [M, 3, W, bw];
+        if (d === 'south') rect = [M, M + H + 3, W, bw];
+        if (d === 'west') rect = [3, M, bw, H];
+        if (d === 'east') rect = [M + W + 3, M, bw, H];
         ctx.fillStyle = st.color;
         ctx.globalAlpha = 0.55;
         ctx.fillRect(...rect);
         // begehbare Randfelder hervorheben
         ctx.globalAlpha = 0.9;
-        for (const [x, y] of MapSchema.edgeCells(d)) {
+        const inset = Math.max(1, 2 * z);
+        for (const [x, y] of MapSchema.edgeCells(room, d)) {
           if (Tileset.isSolid(room.tiles[y][x])) continue;
-          if (d === 'north' || d === 'south') ctx.fillRect((M + x * T + 2) * z, rect[1], (T - 4) * z, bw);
-          else ctx.fillRect(rect[0], (M + y * T + 2) * z, bw, (T - 4) * z);
+          if (d === 'north' || d === 'south') ctx.fillRect(M + x * S + inset, rect[1], S - 2 * inset, bw);
+          else ctx.fillRect(rect[0], M + y * S + inset, bw, S - 2 * inset);
         }
         ctx.globalAlpha = 1;
         // Beschriftung
@@ -182,9 +220,9 @@
         ctx.save();
         if (d === 'north' || d === 'south') {
           ctx.textAlign = 'center';
-          ctx.fillText(text, rect[0] + rect[2] / 2, rect[1] + bw / 2 + z);
+          ctx.fillText(text, rect[0] + rect[2] / 2, rect[1] + bw / 2 + 1);
         } else {
-          ctx.translate(rect[0] + bw / 2 + z, rect[1] + rect[3] / 2);
+          ctx.translate(rect[0] + bw / 2 + 1, rect[1] + rect[3] / 2);
           ctx.rotate(d === 'west' ? -Math.PI / 2 : Math.PI / 2);
           ctx.textAlign = 'center';
           ctx.fillText(text, 0, 0);
@@ -200,7 +238,7 @@
       const room = State.room();
       if (this.hover) {
         const [x, y] = this.hover;
-        if (x >= 0 && y >= 0 && x < C.ROOM_W && y < C.ROOM_H) {
+        if (MapSchema.inRoom(room, x, y)) {
           const d = Tileset.def(room.tiles[y][x]);
           parts.push(`Feld ${x},${y} · ${d ? d.name : '?'} (${d && d.solid ? 'blockierend' : 'begehbar'})`);
         }
@@ -209,13 +247,15 @@
         const e = Tools.getEntity(State.selected);
         if (State.selected === 'start') parts.push(`Ausgewählt: Spielerstart (${e.x},${e.y})`);
         else if (e) {
-          const t = (e.kind === 'enemy' ? Eboria.Data.entityTypes.enemies : Eboria.Data.entityTypes.objects)[e.type];
+          const t = typeDef(e);
           parts.push(`Ausgewählt: ${t ? t.name : e.type} (${e.x},${e.y}) – Entf löscht`);
         }
       }
-      el.textContent = parts.join('   ·   ') || 'Maus über das Raster bewegen …';
+      parts.push(`Raum ${room.width}×${room.height}`);
+      el.textContent = parts.join('   ·   ');
     },
   };
 
+  GridEditor.typeDef = typeDef;
   Eboria.Editor.GridEditor = GridEditor;
 })();

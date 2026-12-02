@@ -18,15 +18,16 @@
   const Collision = {
     /** Ist Tile (tx,ty) für diesen Kontext blockiert? */
     tileBlocked(ctx, tx, ty) {
-      const outX = tx < 0 || tx >= C.ROOM_W;
-      const outY = ty < 0 || ty >= C.ROOM_H;
+      const room = ctx.room;
+      const outX = tx < 0 || tx >= room.width;
+      const outY = ty < 0 || ty >= room.height;
       if (outX && outY) return true;
       if (outX || outY) {
         if (!ctx.canExit) return true;
-        const dir = tx < 0 ? 'west' : tx >= C.ROOM_W ? 'east' : ty < 0 ? 'north' : 'south';
+        const dir = tx < 0 ? 'west' : tx >= room.width ? 'east' : ty < 0 ? 'north' : 'south';
         return !ctx.exits || !ctx.exits[dir];
       }
-      return Tileset.isSolid(ctx.room.tiles[ty][tx]);
+      return Tileset.isSolid(room.tiles[ty][tx]);
     },
 
     /** Überlappt die Box ein blockiertes Tile oder ein festes Objekt? */
@@ -104,14 +105,16 @@
      * Wird beim Raumwechsel und beim Spawnen genutzt.
      */
     findFree(actor, ctx, preferAxis) {
-      // Kandidaten müssen vollständig im Spielfeld liegen (sonst Raumwechsel-Schleife)
+      // Kandidaten müssen vollständig im Raum liegen (sonst Raumwechsel-Schleife)
+      const RW = ctx.room.width * T, RH = ctx.room.height * T;
       const ok = () => {
         const b = actor.box();
-        return b.x >= 0 && b.y >= 0 && b.x + b.w <= C.FIELD_W && b.y + b.h <= C.FIELD_H && !Collision.boxBlocked(ctx, b, actor);
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= RW && b.y + b.h <= RH && !Collision.boxBlocked(ctx, b, actor);
       };
       if (ok()) return true;
       const ox = actor.x, oy = actor.y;
-      for (let r = 4; r <= 320; r += 4) {
+      const maxR = Math.max(320, RW, RH);
+      for (let r = 4; r <= maxR; r += 4) {
         const tries = preferAxis === 'x'
           ? [[r, 0], [-r, 0], [0, r], [0, -r]]
           : preferAxis === 'y'

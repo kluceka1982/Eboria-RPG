@@ -6,16 +6,21 @@
  *   fill    zusammenhängende Fläche füllen
  *   eraser  Boden-Tile setzen
  *   picker  Tile aufnehmen (auch Alt+Klick)
- *   entity  Spielerstart/Gegner/Objekt platzieren – Klick auf vorhandenes wählt es aus
+ *   entity  Spielerstart/Gegner/Objekt/Dorfbewohner platzieren – Klick auf vorhandenes wählt es aus
  *   move    Entities auswählen und verschieben    – Rechtsklick löscht
  */
 (function () {
   'use strict';
 
-  const { C, Tileset, Util } = Eboria.Shared;
+  const { Tileset, Util, MapSchema } = Eboria.Shared;
   const State = Eboria.Editor.State;
 
-  function inRoom(tx, ty) { return tx >= 0 && ty >= 0 && tx < C.ROOM_W && ty < C.ROOM_H; }
+  function inRoom(tx, ty) { return MapSchema.inRoom(State.room(), tx, ty); }
+  /** Tile-Koordinaten auf den Raum begrenzen (Ziehen über den Rand hinaus). */
+  function clampToRoom(tx, ty) {
+    const r = State.room();
+    return [Util.clamp(tx, 0, r.width - 1), Util.clamp(ty, 0, r.height - 1)];
+  }
 
   /** Entity (oder Spielerstart) an Tile-Position finden. */
   function entityAt(tx, ty) {
@@ -123,7 +128,7 @@
       if (tool === 'brush' || tool === 'eraser') {
         const id = tool === 'eraser' || right ? Tileset.defaultFloor : State.tileId;
         if (phase === 'down') { if (inRoom(tx, ty)) Tools.paint.down(tx, ty, ev, id); }
-        else if (phase === 'drag') Tools.paint.drag(Util.clamp(tx, 0, C.ROOM_W - 1), Util.clamp(ty, 0, C.ROOM_H - 1), ev, id);
+        else if (phase === 'drag') Tools.paint.drag(...clampToRoom(tx, ty), ev, id);
         else Tools.paint.up();
         return;
       }
@@ -161,7 +166,7 @@
             State.world.start = { room: State.room().id, x: tx, y: ty, facing: State.world.start.facing || 'down' };
             State.selected = 'start';
           } else {
-            const e = { id: Util.uid(b.kind === 'enemy' ? 'e' : 'o'), kind: b.kind, type: b.type, x: tx, y: ty };
+            const e = { id: Util.uid(MapSchema.ID_PREFIX[b.kind] || 'o'), kind: b.kind, type: b.type, x: tx, y: ty };
             State.room().entities.push(e);
             State.selected = e.id;
           }
@@ -171,7 +176,7 @@
           State.emit('selection');
         }
       } else if (phase === 'drag' && Tools.drag) {
-        const cx = Util.clamp(tx, 0, C.ROOM_W - 1), cy = Util.clamp(ty, 0, C.ROOM_H - 1);
+        const [cx, cy] = clampToRoom(tx, ty);
         const e = getEntity(Tools.drag.id);
         if (!e || (e.x === cx && e.y === cy)) return;
         if (!Tools.drag.moved) { State.snapshot(); Tools.drag.moved = true; }

@@ -11,7 +11,15 @@
  *
  * Objekte:
  *   sprite (Name in src/shared/sprites.js), solid, hitbox, pickup {heal},
- *   hittable (per Schwert auslösbar), loot (Objekttyp, der erscheint), light, emit
+ *   hittable (per Schwert auslösbar), loot (Objekttyp, der erscheint), light, emit,
+ *   readable (Text lesbar mit Leertaste/Enter), text (Standardtext; die Karte kann
+ *   je Objekt einen eigenen `text` setzen)
+ *
+ * Dorfbewohner (npcs):
+ *   name, sprite { character:'name' } aus data/characters.js, speed (px/s),
+ *   behavior ('stroll' = gemächlich um den Startpunkt), leash (max. Abstand in
+ *   Tiles), hitbox, shadow, lines (Sätze, die reihum gesagt werden – die Karte
+ *   kann je Figur einen eigenen `text` setzen), override (optional, PNG)
  */
 Eboria.Data.entityTypes = {
   enemies: {
@@ -82,6 +90,77 @@ Eboria.Data.entityTypes = {
       hitbox: { w: 20, h: 12 },
       light: { radius: 140, color: [255, 150, 70], intensity: 1.0, flicker: 0.22, offsetY: 22, glow: 0.28 },
       emit: 'embers',
+    },
+    barrel: {
+      name: 'Fass',
+      sprite: 'barrel',
+      solid: true,
+      hitbox: { w: 18, h: 10 },
+    },
+    crate: {
+      name: 'Kiste',
+      sprite: 'crate',
+      solid: true,
+      hitbox: { w: 22, h: 12 },
+    },
+    lamp_post: {
+      name: 'Laterne',
+      sprite: 'lamp_post',
+      solid: true,
+      hitbox: { w: 8, h: 6 },
+      light: { radius: 118, color: [255, 196, 120], intensity: 0.85, flicker: 0.06, offsetY: 44, glow: 0.26 },
+    },
+    market_stall: {
+      name: 'Marktstand',
+      sprite: 'market_stall',
+      solid: true,
+      hitbox: { w: 56, h: 14 },
+    },
+    signpost: {
+      name: 'Wegweiser',
+      sprite: 'signpost',
+      solid: true,
+      hitbox: { w: 10, h: 6 },
+      readable: true,
+      text: 'Die Schrift ist verwittert und kaum noch zu lesen.',
+    },
+  },
+
+  npcs: {
+    villager_farmer: {
+      name: 'Bauer',
+      sprite: { character: 'villager_farmer' },
+      speed: 26, behavior: 'stroll', leash: 3,
+      hitbox: { w: 16, h: 10 },
+      shadow: 22,
+      lines: [
+        'Der Kohl will dieses Jahr nicht recht wachsen. Seit die Lichter in der Gruft brennen, ist der Boden kalt.',
+        'Geh nicht nach Osten ohne Klinge. Am alten Tor kriechen Dinge aus der Erde.',
+        'Wenn du Truhen findest – schlag sie auf. Die Toten brauchen ihre Tränke nicht mehr.',
+      ],
+    },
+    villager_elder: {
+      name: 'Dorfälteste',
+      sprite: { character: 'villager_elder' },
+      speed: 18, behavior: 'stroll', leash: 2,
+      hitbox: { w: 16, h: 10 },
+      shadow: 22,
+      lines: [
+        'Willkommen in Eborhain, Wanderer. Hinter der Palisade bist du sicher – noch.',
+        'Die Alte Gruft liegt jenseits des Moores. Was dort erwacht ist, schläft nicht wieder von allein.',
+        'Drücke M, um deine Karte zu sehen. Wer sich verirrt, kehrt nicht zurück.',
+      ],
+    },
+    villager_merchant: {
+      name: 'Händlerin',
+      sprite: { character: 'villager_merchant' },
+      speed: 22, behavior: 'stroll', leash: 2,
+      hitbox: { w: 16, h: 10 },
+      shadow: 22,
+      lines: [
+        'Äpfel, Kohl, Lampenöl! … Nein? Dann eben nicht.',
+        'Seit die Karawanen ausbleiben, verkaufe ich nur noch, was das Dorf selbst hergibt.',
+      ],
     },
   },
 };

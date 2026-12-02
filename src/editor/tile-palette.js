@@ -1,6 +1,6 @@
 /*
  * Paletten: Tiles (nach Kategorie, mit Kennzeichnung begehbar/blockierend)
- * sowie Spielerstart, Gegner und Objekte zum Platzieren.
+ * sowie Spielerstart, Gegner, Objekte und Dorfbewohner zum Platzieren.
  * Neue Tiles/Typen erscheinen automatisch, sobald sie in data/ eingetragen sind.
  */
 (function () {
@@ -85,48 +85,70 @@
     renderEntities() {
       const host = $('entity-palette');
       host.innerHTML = '';
-      const types = Eboria.Data.entityTypes || { enemies: {}, objects: {} };
+      const types = Eboria.Data.entityTypes || { enemies: {}, objects: {}, npcs: {} };
       // `gen` = generierte Fassung: liefert den Zuschnitt, falls ein PNG unter file:// nicht auslesbar ist
       const actor = (key, facing) => ({
         sprite: SpriteEngine.actorFrame(SpriteEngine.get(key), 'idle', facing, 0),
         gen: SpriteEngine.actorFrame(SpriteEngine.original(key), 'idle', facing, 0),
       });
       const objFrame = (sh) => (sh && sh.frame ? sh.frame(sh.has('idle') ? 'idle' : 'closed', 0) : null);
-      const items = [Object.assign({ kind: 'start', type: null, name: 'Spielerstart' }, actor('char:wanderer', 'down'))];
+
+      const groups = [
+        { name: 'Start & Gegner', items: [Object.assign({ kind: 'start', type: null, name: 'Spielerstart' }, actor('char:wanderer', 'down'))] },
+        { name: 'Objekte', items: [] },
+        { name: 'Dorfbewohner', items: [] },
+      ];
       for (const [k, t] of Object.entries(types.enemies || {})) {
-        items.push(Object.assign({ kind: 'enemy', type: k, name: t.name || k }, actor('enemy:' + k, 'right')));
+        groups[0].items.push(Object.assign({ kind: 'enemy', type: k, name: t.name || k }, actor('enemy:' + k, 'right')));
       }
       for (const [k, t] of Object.entries(types.objects || {})) {
         const key = 'obj:' + (t.sprite || k);
         const c = objFrame(SpriteEngine.get(key)), g = objFrame(SpriteEngine.original(key));
-        items.push({ kind: 'object', type: k, name: t.name || k, sprite: c ? { canvas: c } : null, gen: g ? { canvas: g } : null });
+        groups[1].items.push({ kind: 'object', type: k, name: t.name || k, readable: !!t.readable, sprite: c ? { canvas: c } : null, gen: g ? { canvas: g } : null });
       }
-      const grid = document.createElement('div');
-      grid.className = 'swatches';
-      for (const it of items) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'swatch entity ' + it.kind;
-        b.dataset.kind = it.kind;
-        b.dataset.type = it.type || '';
-        b.title = `${it.name}${it.type ? ' (' + it.type + ')' : ''} – zum Platzieren klicken`;
-        const src = it.sprite ? it.sprite.canvas : null;
-        const gen = it.gen ? it.gen.canvas : null;
-        let crop = src ? opaqueBounds(src) : null;
-        if (src && !crop && gen && gen.width === src.width && gen.height === src.height) crop = opaqueBounds(gen);
-        b.appendChild(thumb(src, 40, crop));
-        const label = document.createElement('span');
-        label.className = 'label';
-        label.textContent = it.name;
-        b.appendChild(label);
-        b.addEventListener('click', () => {
-          State.entityBrush = { kind: it.kind, type: it.type };
-          State.tool = 'entity';
-          State.emit('ui');
-        });
-        grid.appendChild(b);
+      for (const [k, t] of Object.entries(types.npcs || {})) {
+        groups[2].items.push(Object.assign({ kind: 'npc', type: k, name: t.name || k }, actor('npc:' + k, 'down')));
       }
-      host.appendChild(grid);
+
+      for (const group of groups) {
+        if (!group.items.length) continue;
+        const h = document.createElement('h3');
+        h.textContent = group.name;
+        host.appendChild(h);
+        const grid = document.createElement('div');
+        grid.className = 'swatches';
+        for (const it of group.items) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'swatch entity ' + it.kind;
+          b.dataset.kind = it.kind;
+          b.dataset.type = it.type || '';
+          const hint = it.kind === 'npc' || it.readable ? ' – Text im Auswahl-Panel änderbar' : '';
+          b.title = `${it.name}${it.type ? ' (' + it.type + ')' : ''} – zum Platzieren klicken${hint}`;
+          const src = it.sprite ? it.sprite.canvas : null;
+          const gen = it.gen ? it.gen.canvas : null;
+          let crop = src ? opaqueBounds(src) : null;
+          if (src && !crop && gen && gen.width === src.width && gen.height === src.height) crop = opaqueBounds(gen);
+          b.appendChild(thumb(src, 40, crop));
+          if (it.kind === 'npc' || it.readable) {
+            const tag = document.createElement('span');
+            tag.className = 'tag talk';
+            tag.textContent = '✎';
+            b.appendChild(tag);
+          }
+          const label = document.createElement('span');
+          label.className = 'label';
+          label.textContent = it.name;
+          b.appendChild(label);
+          b.addEventListener('click', () => {
+            State.entityBrush = { kind: it.kind, type: it.type };
+            State.tool = 'entity';
+            State.emit('ui');
+          });
+          grid.appendChild(b);
+        }
+        host.appendChild(grid);
+      }
       TilePalette.updateActive();
     },
 

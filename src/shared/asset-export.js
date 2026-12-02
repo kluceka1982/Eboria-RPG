@@ -12,7 +12,7 @@
   const T = C.TILE;
   const OY = 16; // Überhang über der Kachel
 
-  const FOLDERS = { char: 'sprites/characters', enemy: 'sprites/enemies', obj: 'sprites/objects', icon: 'ui', fx: 'fx' };
+  const FOLDERS = { char: 'sprites/characters', enemy: 'sprites/enemies', npc: 'sprites/npcs', obj: 'sprites/objects', icon: 'ui', fx: 'fx' };
 
   function splitKey(key) {
     const i = key.indexOf(':');
@@ -68,7 +68,7 @@
 
   function tileGrid(def) {
     const set = Tileset.images.get(def.id);
-    const forms = def.wall ? ['face', 'top'] : ['normal'];
+    const forms = Tileset.formsOf(def); // normal | face/top (Mauern) | m0–m15 (verbindende Tiles)
     const cols = Math.max(1, ...forms.map((f) => set[f].length));
     const [cv, ctx] = makeCanvas(cols * T, forms.length * (T + OY));
     forms.forEach((form, row) => {

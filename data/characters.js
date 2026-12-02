@@ -67,4 +67,41 @@ Eboria.Data.characters = {
     eyes: [170, 200, 150, 255],
     weapon: { type: 'sword', length: 18 },
   },
+
+  // Dorfbewohner (data/entity-types.js → npcs). Ohne `weapon` tragen sie kein Schwert.
+  villager_farmer: {
+    template: 'humanoid',
+    frame: { w: 80, h: 72, ox: 40, oy: 64 },
+    body: { legLen: 14, torsoLen: 17, headR: 6, shoulder: 8, hipW: 3, armLen: 11, cloakLen: 18 },
+    head: 'bare',
+    cloak: false,
+    ramps: {
+      skin: 'skin', hair: 'hairBrown', tunic: 'linen', sleeve: 'linen', legs: 'leather',
+      boots: 'leatherDark', belt: 'leatherDark', guard: 'iron', hood: 'linen', cloak: 'linen',
+    },
+    eyes: [200, 190, 150, 255],
+  },
+
+  villager_elder: {
+    template: 'humanoid',
+    frame: { w: 80, h: 72, ox: 40, oy: 64 },
+    body: { legLen: 13, torsoLen: 17, headR: 6, hoodR: 7.5, shoulder: 8, hipW: 3, armLen: 11, cloakLen: 24 },
+    ramps: {
+      skin: 'skin', hood: 'ash', cloak: 'ash', tunic: 'clothDark', sleeve: 'ash',
+      legs: 'clothDark', boots: 'leatherDark', belt: 'leather', guard: 'bone',
+    },
+    eyes: [190, 200, 210, 255],
+  },
+
+  villager_merchant: {
+    template: 'humanoid',
+    frame: { w: 80, h: 72, ox: 40, oy: 64 },
+    body: { legLen: 13, torsoLen: 17, headR: 6, shoulder: 7.5, hipW: 3, armLen: 11, cloakLen: 22 },
+    head: 'bare',
+    ramps: {
+      skin: 'skin', hair: 'hairBlond', tunic: 'clothRed', sleeve: 'linen', legs: 'clothRed',
+      boots: 'leatherDark', belt: 'leather', guard: 'gold', hood: 'clothRed', cloak: 'leather',
+    },
+    eyes: [150, 190, 140, 255],
+  },
 };

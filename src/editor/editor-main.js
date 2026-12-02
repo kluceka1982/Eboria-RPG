@@ -59,6 +59,7 @@
     window.addEventListener('keydown', (e) => {
       const tag = e.target && e.target.tagName;
       if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+      if (document.querySelector('dialog[open]')) return;
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) State.redo(); else State.undo(); return; }
       if (ctrl && e.code === 'KeyY') { e.preventDefault(); State.redo(); return; }
@@ -89,6 +90,7 @@
     E.RoomList.init();
     E.TilePalette.init();
     E.GridEditor.init();
+    E.Inspector.init();
     E.Connections.init();
     E.WorldMap.init();
     E.Preview.init();

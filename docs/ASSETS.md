@@ -73,8 +73,49 @@ einen vorhandenen Generator verwenden, z. B. eine moosige Verliesmauer:
   gen: 'wall', params: { ramp: 'ash', moss: 'moss' } },
 ```
 
-Generatoren: `flagstone`, `soil`, `dungeonFloor`, `water`, `wall`, `deadTree`,
-`boulder`, `pillar`, `bones`, `grassTufts`, `crack`, `rune`.
+Generatoren: `flagstone`, `soil`, `dungeonFloor`, `cobble`, `planks`, `furrows`,
+`water`, `wall` (mit `wallStyle: 'palisade'` als Holzpalisade), `roof`, `timberWall`,
+`hedge`, `fence`, `deadTree`, `oakTree`, `boulder`, `pillar`, `well`, `bones`,
+`grassTufts`, `flowers`, `crops`, `crack`, `rune`.
+
+### Verbindende Tiles (Dächer, Häuser, Zäune, Hecken)
+
+Mit `connect: '<gruppe>'` passt ein Tile seine Grafik an Nachbarn derselben Gruppe an.
+Der Generator bekommt eine Nachbarmaske (1 = Norden, 2 = Osten, 4 = Süden, 8 = Westen)
+und zeichnet z. B. beim Dach den First oben, die Traufe unten und Giebelkanten an
+offenen Seiten. Pro Tile entstehen 16 Formen `m0`–`m15`. `thumbMask` wählt die Form
+für das Vorschaubild im Editor. `castShadow: true` lässt das Tile wie eine Mauer
+einen Schlagschatten werfen.
+
+```js
+{ id: 47, key: 'roof_moss', name: 'Moosdach', category: 'building', solid: true, castShadow: true,
+  connect: 'roof_moss', thumbMask: 0, gen: 'roof', params: { style: 'thatch', ramp: 'moss', ridge: 'wood' } },
+```
+
+Fachwerkwand, Fenster und Tür teilen sich die Gruppe `house`, damit die Eckbalken
+nur an den Hausenden erscheinen. Fenster haben eine Lichtquelle (`light`).
+
+## Neuer Dorfbewohner
+
+Figur in `data/characters.js` anlegen (ohne `weapon` trägt sie kein Schwert) und in
+`data/entity-types.js` → `npcs` eintragen:
+
+```js
+villager_smith: {
+  name: 'Schmied', speed: 20, behavior: 'stroll', leash: 2,
+  hitbox: { w: 16, h: 10 }, shadow: 22,
+  lines: ['Das Eisen will heute nicht.', 'Brauchst du eine Klinge? Später vielleicht.'],
+  sprite: { character: 'villager_smith' },
+},
+```
+
+`stroll` lässt die Figur gemächlich umhergehen und mit Pausen höchstens `leash` Tiles
+von ihrem Platz entfernen. `lines` sind die Standardsätze, die reihum gesagt werden,
+wenn in der Karte kein eigener `text` steht. Das Sprite heißt `npc:<typ>` und wird als
+Figurenblatt `char:<figur>` exportiert.
+
+Lesbare Objekte (z. B. `signpost`) bekommen in `objects` die Felder
+`readable: true` und einen Standardtext `text`.
 
 Neue Figuren, Gegner und Tiles werden zunächst generiert. Damit sie eine eigene PNG
 bekommen, `tools/export-assets.html` öffnen, das ZIP herunterladen und daraus

@@ -91,9 +91,61 @@ code { color: var(--accent); }
 .field input[type="text"] { flex: 1; }
 .field input[type="range"] { flex: 1; }
 .check { display: block; margin-top: 6px; color: var(--muted); }
+input[type="number"] {
+  width: 52px;
+  background: #201a27;
+  color: var(--text);
+  border: 1px solid #3a3042;
+  border-radius: 3px;
+  padding: 2px 4px;
+  font: inherit;
+}
+textarea {
+  width: 100%;
+  resize: vertical;
+  background: #201a27;
+  color: var(--text);
+  border: 1px solid #3a3042;
+  border-radius: 3px;
+  padding: 4px 6px;
+  font: inherit;
+}
+.hint { margin: 4px 0 0; font-size: 11px; color: var(--muted); }
+.muted { color: var(--muted); margin: 0; font-size: 12px; }
+.row.end { justify-content: flex-end; margin-top: 12px; }
+
+/* Raumgröße */
+.size-box { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.size-row { display: flex; gap: 8px; align-items: flex-start; }
+.size-side { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.presets { display: flex; flex-wrap: wrap; gap: 3px; }
+.presets button { padding: 1px 5px; font-size: 11px; }
+.anchor-grid { display: grid; grid-template-columns: repeat(3, 20px); gap: 2px; flex: none; }
+.anchor-grid button { width: 20px; height: 20px; padding: 0; font-size: 11px; line-height: 1; }
+
+/* Auswahl-Panel */
+.insp-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.insp-kind { font-size: 10px; background: #2a2333; color: var(--muted); padding: 0 6px; border-radius: 8px; }
+.insp-pos { margin-left: auto; font-size: 11px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+.insp-text { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.insp-text textarea { margin-top: 3px; }
+.insp-count { display: block; text-align: right; font-size: 10px; color: var(--muted); }
+
+/* Dialog */
+.dialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  padding: 12px 16px;
+  min-width: 340px;
+}
+.dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.dialog h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--accent); }
+.dialog .presets { margin: 2px 0 6px 44px; }
 
 /* Raumliste */
-.room-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.room-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; overflow-x: hidden; }
 .room-list li {
   display: flex;
   align-items: center;
@@ -104,8 +156,9 @@ code { color: var(--accent); }
 }
 .room-list li:hover { background: var(--panel2); }
 .room-list li.active { background: #2d2316; outline: 1px solid var(--accent); }
-.room-list .rname { flex: 1; }
-.room-list .rid { color: var(--muted); font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+.room-list .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-list .rid { color: var(--muted); font-size: 11px; font-family: ui-monospace, Consolas, monospace; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-list .rsize { color: #a9946a; font-size: 10px; font-family: ui-monospace, Consolas, monospace; }
 .badge { background: #2a4a2f; color: #bfe8c6; font-size: 10px; padding: 0 5px; border-radius: 8px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
 .dot.warn { background: var(--warn); }
@@ -128,6 +181,7 @@ code { color: var(--accent); }
 .swatch .label { font-size: 10px; color: var(--muted); text-align: center; line-height: 1.1; }
 .swatch.active .label { color: #fff1cc; }
 .swatch .tag { position: absolute; top: 2px; right: 4px; color: var(--err); font-size: 10px; }
+.swatch .tag.talk { color: var(--accent); }
 .swatch.solid { box-shadow: inset 0 -2px 0 rgba(224, 72, 72, 0.55); }
 .swatch.walkable { box-shadow: inset 0 -2px 0 rgba(76, 175, 99, 0.45); }
 
@@ -141,7 +195,7 @@ code { color: var(--accent); }
 }
 .toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .toolbar label { color: var(--muted); display: flex; align-items: center; gap: 4px; }
-.canvas-wrap { overflow: auto; max-width: 100%; }
+.canvas-wrap { overflow: auto; max-width: 100%; max-height: 66vh; border: 1px solid var(--line); background: #0c0b10; }
 #grid-canvas { display: block; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
 .cursor-info { min-height: 20px; margin: 4px 0 10px; color: var(--muted); font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
 

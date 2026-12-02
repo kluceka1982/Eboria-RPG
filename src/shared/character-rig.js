@@ -66,6 +66,9 @@
     const A = def.armor || {};
     const RA = R.armor || R.tunic;
     const RH = R.hair || 'hairBlond';
+    // Waffe optional (z. B. Dorfbewohner ohne Schwert)
+    const wlen = def.weapon ? def.weapon.length : 0;
+    const sword = (...args) => { if (def.weapon) drawSword(...args); };
 
     const leg = (hx, sL, side, bias) => {
       const lift = Math.max(0, -sL) * 2.5;
@@ -228,19 +231,19 @@
         const hx = shX + Math.cos(atk.angle) * B.armLen * atk.reach, hy = shY + Math.sin(atk.angle) * B.armLen * atk.reach;
         if (bare) {
           arm(shX, shY, hx, hy);
-          drawSword(S, hx, hy, atk.angle, def.weapon.length, R);
+          sword(S, hx, hy, atk.angle, wlen, R);
           collar(-8, 8, 0, 'down');
           headPart('down');
         } else {
           mantle(-8, 8, 0);
           hoodHead('down');
           arm(shX, shY, hx, hy);
-          drawSword(S, hx, hy, atk.angle, def.weapon.length, R);
+          sword(S, hx, hy, atk.angle, wlen, R);
         }
       } else {
         const hx = shX - 1, hy = sh + B.armLen + 1 - sw * 1.5;
         arm(shX, shY, hx, hy);
-        drawSword(S, hx, hy, 100 * DEG, def.weapon.length - 2, R);
+        sword(S, hx, hy, 100 * DEG, wlen - 2, R);
         collar(-8, 8, 0, 'down');
         headPart('down');
       }
@@ -252,7 +255,7 @@
       } else {
         hx = shX + 1; hy = sh + B.armLen + 1 + sw * 1.5; ang = 80 * DEG;
       }
-      drawSword(S, hx, hy, ang, def.weapon.length - (atk ? 0 : 2), R); // hinter dem Körper
+      sword(S, hx, hy, ang, wlen - (atk ? 0 : 2), R); // hinter dem Körper
       leg(cx - B.hipW, s, 'l');
       leg(cx + B.hipW, -s, 'r');
       torso(7, false);
@@ -280,10 +283,10 @@
       if (atk) {
         const hx = shX + Math.cos(atk.angle) * B.armLen * atk.reach, hy = shY + Math.sin(atk.angle) * B.armLen * atk.reach;
         arm(shX, shY, hx, hy);
-        drawSword(S, hx, hy, atk.angle, def.weapon.length, R);
+        sword(S, hx, hy, atk.angle, wlen, R);
       } else {
         const hx = shX + 2 + sw * 4, hy = sh + B.armLen + 1;
-        drawSword(S, hx, hy, 65 * DEG, def.weapon.length - 2, R);
+        sword(S, hx, hy, 65 * DEG, wlen - 2, R);
         arm(shX, shY, hx, hy);
       }
       if (bare) shoulders('side');

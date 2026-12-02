@@ -91,6 +91,94 @@
       return sheet.add('idle', frames);
     },
 
+    /* ---- Dorf ---- */
+
+    barrel() {
+      const sheet = new SpriteEngine.Sheet({ frameW: 24, frameH: 32, ox: 12, oy: 29 });
+      const S = new Surface(24, 32);
+      S.fillEllipse(13, 29, 10, 2.5, 'clothDark', { index: 0, alpha: 0.5 });
+      S.fillRect(3, 9, 18, 19, 'wood', { shade: 'cylV', contrast: 1.15 });
+      // bauchige Mitte
+      S.fillRect(2, 13, 20, 11, 'wood', { shade: 'cylV', contrast: 1.15 });
+      for (let x = 5; x < 20; x += 4) for (let y = 10; y < 27; y++) S.shift(x, y, 'wood', -1);
+      for (const hy of [11, 25]) S.fillRect(2, hy, 20, 2, 'iron', { shade: 'cylV' });
+      S.fillEllipse(12, 9, 9, 3, 'wood', { index: 4 });
+      S.fillEllipse(12, 9, 6.5, 1.8, 'wood', { index: 2 });
+      S.outline({ factor: 0.3 });
+      return sheet.add('idle', [S.toCanvas()]);
+    },
+
+    crate() {
+      const sheet = new SpriteEngine.Sheet({ frameW: 28, frameH: 30, ox: 14, oy: 27 });
+      const S = new Surface(28, 30);
+      S.fillEllipse(15, 27, 12, 2.5, 'clothDark', { index: 0, alpha: 0.5 });
+      S.fillPoly([[3, 11], [7, 6], [25, 6], [25, 11]], 'wood', { index: 5 });     // Deckel (Aufsicht)
+      S.fillRect(3, 11, 22, 15, 'wood', { shade: 'bevel', index: 3 });           // Front
+      S.fillRect(3, 11, 22, 2, 'wood', { index: 5 });
+      S.fillRect(3, 24, 22, 2, 'wood', { index: 1 });
+      for (let t = 0; t <= 1; t += 0.04) S.fillRect(4 + t * 18, 12 + t * 11, 2, 2, 'wood', { index: 2 }); // Strebe
+      for (const x of [3, 23]) S.fillRect(x, 11, 2, 15, 'wood', { index: 2 });
+      S.outline({ factor: 0.3 });
+      return sheet.add('idle', [S.toCanvas()]);
+    },
+
+    lamp_post() {
+      const sheet = new SpriteEngine.Sheet({ frameW: 20, frameH: 58, ox: 10, oy: 55 });
+      const frames = [];
+      for (let f = 0; f < 2; f++) {
+        const S = new Surface(20, 58);
+        S.fillEllipse(11, 55, 6, 1.8, 'clothDark', { index: 0, alpha: 0.5 });
+        S.fillRect(7, 50, 6, 5, 'stone', { shade: 'bevel', index: 3 });              // Sockel
+        S.fillRect(8.5, 14, 3, 37, 'iron', { shade: 'cylV' });                      // Pfahl
+        S.fillRect(4, 15, 12, 2, 'iron', { shade: 'cylH' });                        // Träger
+        S.fillRect(5, 3, 10, 2, 'iron', { index: 3 });                              // Kappe
+        S.fillPoly([[4, 4], [10, -1], [16, 4]], 'iron', { bias: 1 });
+        S.fillRect(5, 5, 10, 10, 'iron', { index: 2 });                             // Gehäuse
+        S.fillRect(6, 6, 8, 8, 'ember', { shade: 'grad', top: f ? 7 : 6, bottom: 4 }); // Glut
+        S.fillRect(9.5, 6, 1, 8, 'iron', { index: 2 });
+        S.outline({ factor: 0.3 });
+        frames.push(S.toCanvas());
+      }
+      return sheet.add('idle', frames);
+    },
+
+    market_stall() {
+      const sheet = new SpriteEngine.Sheet({ frameW: 64, frameH: 58, ox: 32, oy: 54 });
+      const S = new Surface(64, 58);
+      S.fillEllipse(33, 54, 29, 3, 'clothDark', { index: 0, alpha: 0.5 });
+      for (const px of [6, 57]) S.fillRect(px, 14, 3, 40, 'wood', { shade: 'cylV' });   // Pfosten
+      S.fillRect(4, 38, 56, 15, 'wood', { shade: 'bevel', index: 3 });                  // Theke
+      for (let x = 8; x < 60; x += 8) for (let y = 39; y < 52; y++) S.shift(x, y, 'wood', -1);
+      S.fillRect(3, 36, 58, 3, 'wood', { shade: 'cylH', bias: 1 });                    // Thekenbrett
+      // Waren: Äpfel, Kohl, Brot
+      for (let k = 0; k < 6; k++) S.fillEllipse(10 + k * 3, 34, 1.8, 1.8, 'blood', { bias: 1 });
+      for (let k = 0; k < 3; k++) S.fillEllipse(30 + k * 5, 33.5, 2.6, 2.4, 'leaf', { bias: 1 });
+      for (let k = 0; k < 2; k++) S.fillEllipse(49 + k * 6, 34, 3, 2, 'straw', { bias: 1 });
+      // gestreifte Markise
+      for (let i = 0; i < 8; i++) {
+        const x0 = 2 + i * 7.5;
+        S.fillPoly([[x0 + 3, 6], [x0 + 10.5, 6], [x0 + 7.5, 20], [x0, 20]], i % 2 ? 'linen' : 'clothRed', { bias: 1 });
+      }
+      for (let i = 0; i < 8; i++) S.fillEllipse(5.5 + i * 7.5, 20.5, 3.6, 2, i % 2 ? 'linen' : 'clothRed', { index: 3 });
+      S.outline({ factor: 0.3 });
+      return sheet.add('idle', [S.toCanvas()]);
+    },
+
+    signpost() {
+      const sheet = new SpriteEngine.Sheet({ frameW: 32, frameH: 40, ox: 16, oy: 37 });
+      const S = new Surface(32, 40);
+      S.fillEllipse(17, 37, 6, 1.8, 'clothDark', { index: 0, alpha: 0.5 });
+      S.fillRect(14.5, 8, 3, 29, 'wood', { shade: 'cylV' });
+      S.fillPoly([[3, 7], [25, 7], [29, 12], [25, 17], [3, 17]], 'wood', { index: 4 });
+      for (let x = 4; x < 28; x++) { S.shift(x, 7, 'wood', 1); S.shift(x, 16, 'wood', -2); }
+      for (const [x, w] of [[6, 5], [12, 7], [6, 9]]) S.fillRect(x, w === 7 ? 10 : w === 5 ? 10 : 13, w, 1, 'wood', { index: 1 });
+      S.fillRect(14, 13, 8, 1, 'wood', { index: 1 });
+      S.set(5, 9, Palette.color('iron', 4)); S.set(5, 15, Palette.color('iron', 4));
+      S.speckle(3, 7, 26, 10, 'moss', { seed: 4, density: 0.04, indices: [3, 4], onlyOpaque: true });
+      S.outline({ factor: 0.3 });
+      return sheet.add('idle', [S.toCanvas()]);
+    },
+
     start_marker() {
       const S = new Surface(32, 32);
       S.fillEllipse(16, 27, 9, 3, 'moss', { index: 5, alpha: 0.7 });
@@ -194,6 +282,12 @@
           SpriteEngine.register('enemy:' + name, sheet);
         } catch (e) { console.error('[Sprites] Gegner fehlerhaft:', name, e); }
       }
+      for (const [name, t] of Object.entries(types.npcs || {})) {
+        const ch = t.sprite && t.sprite.character;
+        const sheet = ch ? SpriteEngine.get('char:' + ch) : null;
+        if (sheet) SpriteEngine.register('npc:' + name, sheet);
+        else console.error('[Sprites] Dorfbewohner ohne Figur:', name);
+      }
       for (const [name, fn] of Object.entries(OBJECTS)) SpriteEngine.register('obj:' + name, fn());
       SpriteEngine.register('icon:heart_full', heart(1));
       SpriteEngine.register('icon:heart_half', heart(0.5));
@@ -209,6 +303,7 @@
       const types = Eboria.Data.entityTypes || {};
       for (const [name, t] of Object.entries(types.enemies || {})) if (t.override) jobs.push(SpriteEngine.applyOverride('enemy:' + name, t.override));
       for (const [, t] of Object.entries(types.objects || {})) if (t.override) jobs.push(SpriteEngine.applyOverride('obj:' + t.sprite, t.override));
+      for (const [name, t] of Object.entries(types.npcs || {})) if (t.override) jobs.push(SpriteEngine.applyOverride('npc:' + name, t.override));
       await Promise.all(jobs);
     },
 
@@ -223,6 +318,12 @@
         if (!ch || t.override) continue;
         const sheet = SpriteEngine.get('char:' + ch);
         if (sheet) SpriteEngine.register('enemy:' + name, sheet);
+      }
+      for (const [name, t] of Object.entries(types.npcs || {})) {
+        const ch = t.sprite && t.sprite.character;
+        if (!ch || t.override) continue;
+        const sheet = SpriteEngine.get('char:' + ch);
+        if (sheet) SpriteEngine.register('npc:' + name, sheet);
       }
     },
 

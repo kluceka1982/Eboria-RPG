@@ -62,14 +62,18 @@
       this.emit({ x: x + rnd.range(-5, 5), y, vx: rnd.range(-8, 8), vy: rnd.range(-45, -20), life: rnd.range(0.6, 1.3), size: 1, drag: 0.5, color: rnd.pick([[255, 181, 71], [243, 132, 34], [255, 227, 136]]), additive: true });
     }
 
-    /** Raum-Atmosphäre (fx: 'embers' | 'fog' | 'dust'). */
-    ambient(fx, dt, w, h) {
+    /**
+     * Raum-Atmosphäre (fx: 'embers' | 'fog' | 'dust') im sichtbaren Bereich.
+     * view = { x, y, w, h } in Raum-Pixeln (Kamera-Ausschnitt).
+     */
+    ambient(fx, dt, view) {
+      const { x, y, w, h } = view;
       if (fx === 'embers' && rnd() < dt * 6) {
-        this.emit({ x: rnd.range(0, w), y: h + 2, vx: rnd.range(-10, 10), vy: rnd.range(-30, -14), life: rnd.range(3, 6), size: 1, color: rnd.pick([[243, 132, 34], [217, 84, 16]]), additive: true, alpha: 0.8 });
+        this.emit({ x: x + rnd.range(0, w), y: y + h + 2, vx: rnd.range(-10, 10), vy: rnd.range(-30, -14), life: rnd.range(3, 6), size: 1, color: rnd.pick([[243, 132, 34], [217, 84, 16]]), additive: true, alpha: 0.8 });
       } else if (fx === 'fog' && rnd() < dt * 3) {
-        this.emit({ x: -20, y: rnd.range(10, h - 10), vx: rnd.range(8, 18), vy: rnd.range(-2, 2), life: rnd.range(14, 22), size: rnd.int(10, 22), color: [120, 130, 140], alpha: 0.07, fog: true });
+        this.emit({ x: x - 20, y: y + rnd.range(10, h - 10), vx: rnd.range(8, 18), vy: rnd.range(-2, 2), life: rnd.range(14, 22), size: rnd.int(10, 22), color: [120, 130, 140], alpha: 0.07, fog: true });
       } else if (fx === 'dust' && rnd() < dt * 4) {
-        this.emit({ x: rnd.range(0, w), y: rnd.range(0, h), vx: rnd.range(-4, 4), vy: rnd.range(2, 6), life: rnd.range(3, 5), size: 1, color: [150, 140, 120], alpha: 0.45 });
+        this.emit({ x: x + rnd.range(0, w), y: y + rnd.range(0, h), vx: rnd.range(-4, 4), vy: rnd.range(2, 6), life: rnd.range(3, 5), size: 1, color: [150, 140, 120], alpha: 0.45 });
       }
     }
 

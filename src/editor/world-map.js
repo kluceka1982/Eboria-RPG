@@ -49,10 +49,17 @@
       return { w, h, gap, cols, rows, width: cols * w + (cols + 1) * gap, height: rows * h + (rows + 1) * gap };
     },
 
+    /** Rechteck einer einzelnen Rasterzelle. */
+    gridRect(gx, gy) {
+      const g = this.cell, b = this.layout.bounds;
+      return { x: g.gap + (gx - b.minX) * (g.w + g.gap), y: g.gap + (gy - b.minY) * (g.h + g.gap), w: g.w, h: g.h };
+    },
+
+    /** Rechteck eines Raums (große Räume belegen mehrere Zellen). */
     cellRect(id) {
-      const p = this.layout.pos.get(id), g = this.cell, b = this.layout.bounds;
-      const x = g.gap + (p.gx - b.minX) * (g.w + g.gap), y = g.gap + (p.gy - b.minY) * (g.h + g.gap);
-      return { x, y, w: g.w, h: g.h };
+      const p = this.layout.pos.get(id), g = this.cell;
+      const c = this.gridRect(p.gx, p.gy);
+      return { x: c.x, y: c.y, w: p.fw * g.w + (p.fw - 1) * g.gap, h: p.fh * g.h + (p.fh - 1) * g.gap };
     },
 
     hit(e) {
@@ -101,12 +108,12 @@
       ctx.fillRect(0, 0, g.width, g.height);
 
       const analysis = MapSchema.analyzeConnections(world);
-      const center = (id) => { const c = this.cellRect(id); return [c.x + c.w / 2, c.y + c.h / 2]; };
+      const center = (cell) => { const c = this.gridRect(cell[0], cell[1]); return [c.x + c.w / 2, c.y + c.h / 2]; };
 
       // Verbindungen
       ctx.lineWidth = 2;
       for (const l of this.layout.links) {
-        const [ax, ay] = center(l.a), [bx, by] = center(l.b);
+        const [ax, ay] = center(l.cellA), [bx, by] = center(l.cellB);
         ctx.strokeStyle = this.linkColor(analysis, l);
         ctx.setLineDash(l.adjacent ? [] : [4, 3]);
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
@@ -139,11 +146,12 @@
       const s = world.start;
       if (s && this.layout.pos.has(s.room)) {
         const c = this.cellRect(s.room);
-        const k = Math.max(5, Math.round(c.h / 3));
+        const room = State.roomById(s.room);
+        const k = Math.max(5, Math.round(Math.min(c.w, c.h) / 3));
         ctx.fillStyle = COLOR.start;
         ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + k, c.y); ctx.lineTo(c.x, c.y + k); ctx.closePath(); ctx.fill();
         // Startposition als Punkt
-        const px = c.x + ((s.x + 0.5) / C.ROOM_W) * c.w, py = c.y + ((s.y + 0.5) / C.ROOM_H) * c.h;
+        const px = c.x + ((s.x + 0.5) / room.width) * c.w, py = c.y + ((s.y + 0.5) / room.height) * c.h;
         ctx.fillRect(Math.round(px) - 1, Math.round(py) - 1, 2, 2);
       }
     },
