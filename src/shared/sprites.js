@@ -252,14 +252,16 @@
     const base = { down: 90, up: -90, right: 0, left: 180 }[dir];
     // Bogensegmente je Frame (relativ zur Blickrichtung)
     const arcs = [[-80, -30], [-75, 45], [-10, 80]];
+    // Schwungrichtung passend zum Rig: nach unten von links nach rechts, sonst wie gehabt
+    const sign = dir === 'right' ? 1 : -1;
     const frames = [];
     for (let f = 0; f < 3; f++) {
       const S = new Surface(72, 72);
       const [a0, a1] = arcs[f];
-      if (S.hd) { slashHD(S, base, a0, a1, f, dir === 'left' || dir === 'up' ? -1 : 1); frames.push(S.toCanvas()); continue; }
+      if (S.hd) { slashHD(S, base, a0, a1, f, sign); frames.push(S.toCanvas()); continue; }
       for (let a = a0; a <= a1; a += 1.5) {
         const t = (a - a0) / (a1 - a0); // 0 = Schweif, 1 = Spitze
-        const ang = (base + (dir === 'left' || dir === 'up' ? -a : a)) * DEG;
+        const ang = (base + sign * a) * DEG;
         const r0 = 14, r1 = 14 + 4 + t * 12;
         for (let r = r0; r <= r1; r += 0.7) {
           const edge = (r - r0) / (r1 - r0);

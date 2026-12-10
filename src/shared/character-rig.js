@@ -1,411 +1,586 @@
 /*
  * CharacterRig – erzeugt animierte Figuren aus Daten (data/characters.js).
  *
- * Eine Figur besteht aus Körperteilen (Beine, Torso, Arme, Kopf/Kapuze, Umhang,
- * Waffe), die mit PixelPainter-Primitiven gezeichnet und schattiert werden.
- * Pro Frame berechnet eine Pose die Teil-Positionen (Schrittweite, Armschwung,
- * Wippen, Schwertwinkel). Ergebnis ist ein Sheet mit den Animationen
- *   idle_{down,up,side} (2), walk_* (4), attack_* (3), hurt_* (1)
+ * Stil: Dark Fantasy im modernen 16-Bit-Remake-Look. Heroisch-schlanke
+ * Proportionen (~5 Köpfe), Skelett mit Gelenken (Knie, Ellbogen über
+ * Zwei-Knochen-IK), 3/4-Ansicht von vorn, Ausrüstung in Schichten (Wams,
+ * Gürtel, Tasche, Scheide, Armschienen, Stiefel, Platten), Innenlinien
+ * zwischen den Teilen (o.contour) und Folgebewegung von Umhang und Kapuze.
+ *
+ * Ergebnis ist ein Sheet mit den Animationen
+ *   idle_{down,up,side} (4), walk_* (6), attack_* (5), hurt_* (2)
  * Seitenansichten sind nach rechts gezeichnet; links = gespiegelt.
  *
- * Neue Figur = neuer Eintrag in data/characters.js (andere Rampen, Proportionen,
+ * Neue Figur = neuer Eintrag in data/characters.js (Rampen, Proportionen,
  * Ausrüstung). Weitere Körper-Templates können in `templates` ergänzt werden.
  */
 (function () {
   'use strict';
 
-  const { Surface } = Eboria.Shared.PixelPainter;
-  const { Palette, SpriteEngine } = Eboria.Shared;
+  const { Surface, LIGHT } = Eboria.Shared.PixelPainter;
+  const { Palette, SpriteEngine, Util } = Eboria.Shared;
   const DEG = Math.PI / 180;
+  const col = (r, i) => Palette.color(r, i);
+  const top = (r) => Palette.ramp(r).length - 1;
 
-  /** Ausgefranster Saum (für Umhänge): Punkte von rechts nach links. */
-  function tatter(xL, xR, y, teeth, amp, phase) {
-    const pts = [];
+  /** Zwei-Knochen-IK: Gelenk zwischen (ax, ay) und (bx, by); bend ±1 wählt die Seite. */
+  function ik(ax, ay, bx, by, l1, l2, bend) {
+    let dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 0.01;
+    const maxd = l1 + l2 - 0.05;
+    if (d > maxd) { bx = ax + (dx / d) * maxd; by = ay + (dy / d) * maxd; dx = bx - ax; dy = by - ay; d = maxd; }
+    d = Math.max(d, Math.abs(l1 - l2) + 0.05);
+    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    const ux = dx / d, uy = dy / d;
+    return [ax + ux * a - uy * h * bend, ay + uy * a + ux * h * bend, bx, by];
+  }
+
+  /** Ausgefranster Saum: Punkte von rechts nach links, unregelmäßige Zacken. */
+  function tatter(xL, xR, y, teeth, amp, phase, seed) {
+    const rnd = Util.rng(seed || 7), pts = [];
     for (let i = teeth; i >= 0; i--) {
-      const t = i / teeth;
-      const x = xL + (xR - xL) * t;
-      const dy = (i % 2 === 0 ? amp : -amp * 0.3) + Math.sin(phase + i * 1.7) * 0.8;
-      pts.push([x, y + dy]);
+      const t = i / teeth, x = xL + (xR - xL) * t;
+      const deep = i % 2 === 0 ? amp * (0.6 + rnd() * 0.7) : -amp * (0.2 + rnd() * 0.3);
+      pts.push([x + (rnd() - 0.5) * 0.8, y + deep + Math.sin(phase + i * 1.7) * 0.7]);
     }
     return pts;
   }
 
-  /** Schwert: Knauf, Griff, Parierstange, Klinge mit Hohlkehle. */
-  function drawSword(S, hx, hy, ang, len, R) {
-    const dx = Math.cos(ang), dy = Math.sin(ang);
-    const px = -dy, py = dx; // senkrecht
-    S.fillEllipse(hx - dx * 3, hy - dy * 3, 1.4, 1.4, R.guard);
-    S.fillCapsule(hx - dx * 2.5, hy - dy * 2.5, hx + dx * 1.5, hy + dy * 1.5, 1.1, 1.1, R.belt);
-    const gx = hx + dx * 2.2, gy = hy + dy * 2.2;
-    S.fillCapsule(gx - px * 3.6, gy - py * 3.6, gx + px * 3.6, gy + py * 3.6, 1, 1, R.guard);
-    S.fillCapsule(hx + dx * 3.2, hy + dy * 3.2, hx + dx * len, hy + dy * len, 1.7, 0.6, R.blade, { contrast: 1.35 });
-    // Hohlkehle: helle Mittellinie
-    const hi = Palette.color(R.blade, 7);
-    if (S.hd) {
-      // feine Hohlkehle mit Schattenkante, Griffwicklung
-      const at = (t, o) => [hx + dx * t + px * o, hy + dy * t + py * o];
-      S.hair(...at(4.5, 0), ...at(len - 4, 0), hi);
-      S.hair(...at(4.5, 0.55), ...at(len * 0.72, 0.4), Palette.color(R.blade, 2));
-      for (const t of [-1.8, -0.6, 0.6]) S.hair(...at(t, -0.9), ...at(t + 0.5, 0.9), Palette.color(R.belt, 4));
-      return;
+  /* ---------------- Schwert ---------------- */
+
+  /**
+   * Schwert: Knauf, umwickelter Griff, geschwungene Parierstange, Klinge mit
+   * zweifarbiger Fase (Lichtseite hell, Schattenseite dunkel) und Hohlkehle.
+   */
+  function drawSword(S, hx, hy, ang, len, R, o) {
+    o = o || {};
+    const dx = Math.cos(ang), dy = Math.sin(ang), px = -dy, py = dx;
+    const P = (t, s) => [hx + dx * t + px * s, hy + dy * t + py * s];
+    const blade = R.blade || 'iron', guard = R.guard || 'iron', grip = R.grip || 'leatherDark';
+    const nb = top(blade);
+    // Lichtseite der Klinge
+    const sLit = px * LIGHT[0] + py * LIGHT[1] > 0 ? 1 : -1;
+    const bw = o.width || 1.25;
+    // Klinge (zwei Hälften)
+    for (const s of [-1, 1]) {
+      const pts = [P(2.3, 0), P(2.3, bw * s), P(len - 3.2, bw * 0.8 * s), P(len, 0)];
+      S.fillPoly(pts, blade, { index: s === sLit ? nb - 1.5 : 2.5, dither: false });
     }
-    for (let t = 5; t < len - 3; t += 1) S.set(hx + dx * t, hy + dy * t, hi, 0.75);
+    if (S.hd) {
+      S.hair(...P(2.8, 0), ...P(len * 0.72, 0), col(blade, 1));                 // Hohlkehle
+      S.hair(...P(2.6, bw * sLit * 0.95), ...P(len - 3.4, bw * 0.75 * sLit), col(blade, nb)); // Schneide im Licht
+      S.dot(...P(len * 0.45, bw * 0.5 * sLit), col(blade, nb));
+    } else {
+      for (let t = 3; t < len - 2; t++) S.set(...P(t, 0), col(blade, 1));
+    }
+    // Parierstange mit nach vorn gebogenen Enden
+    S.fillCapsule(...P(1.7, -3.3), ...P(1.7, 3.3), 0.75, 0.75, guard, { contrast: 1.3 });
+    S.fillEllipse(...P(2.4, -3.6), 0.85, 0.85, guard);
+    S.fillEllipse(...P(2.4, 3.6), 0.85, 0.85, guard);
+    // Griff + Knauf
+    S.fillCapsule(...P(-2.6, 0), ...P(1, 0), 0.85, 0.85, grip, { rim: false });
+    if (S.hd) for (const t of [-2, -1.2, -0.4, 0.4]) S.crease(...P(t, -0.9), ...P(t + 0.6, 0.9), grip, 1.2);
+    S.fillEllipse(...P(-3.3, 0), 1.15, 1.15, guard, { contrast: 1.3 });
+  }
+
+  /** Scheide am Gürtel (leer bei gezogenem Schwert: nur Mundblech und Ortband). */
+  function drawScabbard(S, x0, y0, x1, y1, R) {
+    S.fillCapsule(x0, y0, x1, y1, 1.15, 0.85, R.belt, { contour: true });
+    S.fillEllipse(x0, y0, 1.5, 0.9, R.guard, { contrast: 1.2 });
+    S.fillEllipse(x1, y1, 1.1, 1.1, R.guard);
+    if (S.hd) S.crease(x0 + 0.5, y0 + 1, x1 + 0.2, y1 - 1, R.belt, 1);
   }
 
   /* ---------------- Template: Humanoid ---------------- */
 
+  const BODY = {
+    legLen: 20, thigh: 10.5, shin: 10, torsoLen: 15, headR: 4.4, hoodR: 5.6, neck: 1.6,
+    shoulder: 6.8, waist: 4.2, hipW: 2.9, hipHalf: 4.6, upperArm: 7.4, foreArm: 7, cloakLen: 26,
+  };
+
   function humanoidFrame(def, dir, pose) {
     const F = def.frame;
-    const B = Object.assign({ legLen: 14, torsoLen: 17, headR: 6, hoodR: 7.5, shoulder: 8, hipW: 3, armLen: 11, cloakLen: 20 }, def.body);
-    const R = def.ramps;
+    const B = Object.assign({}, BODY, def.body);
+    const R = Object.assign({ gloves: def.ramps.belt, bracer: def.ramps.belt, grip: 'leatherDark' }, def.ramps);
     const S = new Surface(F.w, F.h);
+    const seed = def.seed || 11;
 
     const cx = F.ox + (pose.lean || 0);
     const fy = F.oy;
     const bob = pose.bob || 0;
     const hip = fy - B.legLen + bob;
-    const sh = hip - B.torsoLen;
-    const head = sh - B.headR - 1 + (pose.headBob || 0);
+    const sh = hip - B.torsoLen - (pose.breathe || 0) * 0.5;
+    const hy = sh - B.neck - B.headR + 0.6 + (pose.headBob || 0);
     const eye = def.eyes || [230, 210, 160, 255];
     const hasCloak = def.cloak !== false;
-    const cl = B.cloakLen;
-    // Optionale Ausrüstung: offenes Haar statt Kapuze, Rüstungsteile
     const bare = def.head === 'bare';
-    const A = def.armor || {};
+    const A = Object.assign({}, def.armor);
+    if (A.emblem) A.plate = true;
     const RA = R.armor || R.tunic;
-    const RH = R.hair || 'hairBlond';
-    // Waffe optional (z. B. Dorfbewohner ohne Schwert)
+    const RH = R.hair || 'hairBrown';
     const wlen = def.weapon ? def.weapon.length : 0;
-    const sword = (...args) => { if (def.weapon) drawSword(...args); };
+    const sway = pose.sway || 0, flare = pose.flare || 0, phase = pose.phase || 0;
+    const atk = pose.attack;
 
-    const leg = (hx, sL, side, bias) => {
-      const lift = Math.max(0, -sL) * 2.5;
-      const fwd = Math.max(0, sL) * 1;
-      const fx = hx + (dir === 'side' ? sL * 5 : 0);
-      const fyy = fy - lift + (dir === 'side' ? 0 : fwd);
-      const o = { bias: bias || 0 };
-      S.fillCapsule(hx, hip, fx, fyy - 4, 2.7, 2.3, R.legs, o);
-      S.fillCapsule(fx, fyy - 5, fx, fyy - 1.5, 2.6, 2.6, R.boots, o);
-      S.fillEllipse(fx + (dir === 'side' ? 1.5 : 0), fyy - 1, dir === 'side' ? 3.6 : 2.9, 2, R.boots, o);
+    /* ---------- Glieder ---------- */
+
+    const leg = (hx, sideX, legPose, o) => {
+      o = o || {};
+      const fwd = legPose.fwd || 0, lift = legPose.lift || 0;
+      let fx, fyy, kx, ky;
+      if (dir === 'side') {
+        fx = hx + fwd * 5.2; fyy = fy - lift * 3.2;
+        [kx, ky] = ik(hx, hip + 0.5, fx, fyy - 0.4, B.thigh, B.shin, -1);
+      } else {
+        const toward = dir === 'down' ? 1 : -1;
+        fx = hx + sideX * 0.35; fyy = fy + fwd * 1.3 * toward - lift * 2.6;
+        kx = (hx + fx) / 2 + sideX * 0.35; ky = hip + (fyy - hip) * 0.5 + lift * 0.4;
+      }
+      const lo = { bias: o.bias || 0, contour: true };
+      S.fillCapsule(hx, hip + 0.5, kx, ky, 2.5, 1.9, R.legs, Object.assign({ bulge: 0.35 }, lo));
+      S.fillCapsule(kx, ky, fx, fyy - 2, 1.9, 1.4, R.legs, Object.assign({ bulge: 0.35 }, lo));
+      // Stiefel: Schaft ab halber Wade, Stulpe, Fuß
+      const bx = kx + (fx - kx) * 0.38, by = ky + (fyy - ky) * 0.38;
+      S.fillCapsule(bx, by, fx, fyy - 1.6, 2.05, 1.8, R.boots, lo);
+      S.fillEllipse(bx, by + 0.2, 2.4, 0.95, R.boots, { bias: (o.bias || 0) + 1, contour: true });
+      if (dir === 'side') S.fillEllipse(fx + 1.5, fyy - 0.9, 2.9, 1.25, R.boots, lo);
+      else S.fillEllipse(fx, fyy - 0.7 + (dir === 'down' ? 0.3 : 0), 2.15, 1.35, R.boots, lo);
+      if (A.greaves) {
+        S.fillEllipse(kx, ky, 2.1, 1.7, RA, { contrast: 1.3, contour: true });
+        if (S.hd) S.dot(kx - 0.5, ky - 0.5, col(RA, top(RA)));
+      }
       if (S.hd) {
-        // Stiefelschaft, Schnürung, Sohle
-        S.crease(fx - 2.5, fyy - 6.5, fx + 2.5, fyy - 6.5, R.boots, 1.6);
-        S.crease(fx - 2.5, fyy - 6, fx + 2.5, fyy - 6, R.boots, -1.2);
-        if (dir !== 'up') for (const k of [5, 3.8]) S.crease(fx - 1 + (dir === 'side' ? 1 : 0), fyy - k, fx + 1 + (dir === 'side' ? 1 : 0), fyy - k + 0.5, R.boots, 1.3);
-        const toe = dir === 'side' ? 4.5 : 2.5;
-        S.crease(fx - 2.5, fyy + 0.4, fx + toe, fyy + 0.4, R.boots, -1.5);
+        // Sohle, Riemen am Schaft
+        const toe = dir === 'side' ? 4.3 : 2;
+        S.crease(fx - 2, fyy + 0.3, fx + toe, fyy + 0.3, R.boots, -2);
+        const m1 = 0.55, sx1 = bx + (fx - bx) * m1, sy1 = by + (fyy - 1.6 - by) * m1;
+        S.crease(sx1 - 2, sy1, sx1 + 2, sy1 + 0.4, R.boots, -1.5);
+        S.crease(sx1 - 2, sy1 - 0.5, sx1 + 2, sy1 - 0.1, R.boots, 1.1);
       }
     };
 
-    const arm = (sx, sy, hx, hy, bias) => {
-      const o = { bias: bias || 0 };
-      S.fillCapsule(sx, sy, hx, hy, 2.5, 2, R.sleeve, o);
-      S.fillEllipse(hx, hy + 0.5, 1.9, 1.9, R.skin, o);
+    /** Arm von der Schulter (sx, sy) zur Hand (hx, hy); bend wählt die Ellbogenseite. */
+    const arm = (sx, sy, hx, hy, bend, o) => {
+      o = o || {};
+      const [ex, ey] = ik(sx, sy, hx, hy, B.upperArm, B.foreArm, bend);
+      const lo = { bias: o.bias || 0, contour: true };
+      S.fillCapsule(sx, sy, ex, ey, 2.15, 1.65, R.sleeve, Object.assign({ bulge: 0.3 }, lo));
+      S.fillCapsule(ex, ey, hx, hy, 1.7, 1.35, R.sleeve, Object.assign({ bulge: 0.2 }, lo));
+      // Armschiene auf dem Unterarm
+      const t0 = 0.3, t1 = 0.85;
+      S.fillCapsule(ex + (hx - ex) * t0, ey + (hy - ey) * t0, ex + (hx - ex) * t1, ey + (hy - ey) * t1, 1.85, 1.6, A.vambraces ? RA : R.bracer, Object.assign({ contrast: A.vambraces ? 1.25 : 1 }, lo));
+      if (S.hd && !A.vambraces) {
+        const mx = ex + (hx - ex) * 0.58, my = ey + (hy - ey) * 0.58, L = Math.hypot(hx - ex, hy - ey) || 1, ux = (hx - ex) / L, uy = (hy - ey) / L;
+        S.crease(mx - uy * 1.6, my + ux * 1.6, mx + uy * 1.6, my - ux * 1.6, R.bracer, -1.6);
+      }
+      // Hand (Handschuh oder Haut)
+      S.fillEllipse(hx, hy, 1.5, 1.45, R.gloves, lo);
+      if (A.pauldrons && o.pauldron !== false) pauldron(sx, sy - 0.4, o.mirror, o.bias);
+      return [ex, ey];
+    };
+
+    /** Schulterplatte aus drei Lagen mit Niete. */
+    const pauldron = (x, y, mirror, bias) => {
+      const o = { contrast: 1.3, contour: true, bias: bias || 0 };
+      S.fillEllipse(x, y + 2.6, 2.9, 1.7, RA, Object.assign({}, o, { bias: (bias || 0) - 0.5 }));
+      S.fillEllipse(x, y + 1.3, 3.3, 1.9, RA, o);
+      S.fillEllipse(x, y, 3.6, 2.4, RA, o);
       if (S.hd) {
-        // Ärmelbund und Finger
-        const L = Math.hypot(hx - sx, hy - sy) || 1, ux = (hx - sx) / L, uy = (hy - sy) / L;
-        const b = L - 1.8, cxA = sx + ux * b, cyA = sy + uy * b;
-        S.crease(cxA - uy * 2, cyA + ux * 2, cxA + uy * 2, cyA - ux * 2, R.sleeve, -1.4);
-        S.crease(cxA - ux * 0.6 - uy * 2, cyA - uy * 0.6 + ux * 2, cxA - ux * 0.6 + uy * 2, cyA - uy * 0.6 - ux * 2, R.sleeve, 1);
-        for (const k of [-0.7, 0.4]) S.crease(hx + k - uy * 0.2, hy + 1, hx + k + ux * 0.6, hy + 1.8, R.skin, -1.1);
+        Eboria.Shared.PixelMotifs.rivet(S, x + (mirror ? 1.2 : -1.2), y - 0.3, R.guard, 0.6);
+        Eboria.Shared.PixelMotifs.scratches(S, x - 3, y - 2, 6, 3, RA, seed + (mirror ? 3 : 5), 2);
       }
     };
 
-    const torso = (w, front) => {
-      S.fillPoly([[cx - w, sh], [cx + w, sh], [cx + w - 1, hip + 1], [cx - w + 1, hip + 1]], R.tunic);
-      if (front && dir === 'down' && A.emblem) {
-        // Brustpanzer: Mittelgrat + rundes Ornament
-        for (let y = sh + 1; y < hip - 3; y++) S.shift(cx, y, R.tunic, 1);
-        const ey = sh + 6.5, hi = Palette.color(R.guard, 4), lo = Palette.color(R.guard, 2);
-        for (let a = 0; a < 360; a += 20) {
-          const px = cx + Math.cos(a * DEG) * 2.6, py = ey + Math.sin(a * DEG) * 2.4;
-          S.set(px, py, a > 180 ? hi : lo);
-        }
-        S.set(cx, ey, Palette.color(R.guard, 6));
-        // Brustplattenkante
-        for (let x = -w + 1; x <= w - 1; x++) S.shift(cx + x, sh + 3 + Math.round(Math.abs(x) * 0.3), R.tunic, -1);
-      } else if (S.hd && front && dir === 'down') {
-        // Kragen, Faltenwurf zur Taille, Brustriemen mit Naht und Schnalle
-        S.crease(cx - 2.5, sh + 1, cx, sh + 3.5, R.tunic, -1.6); S.crease(cx + 2.5, sh + 1, cx, sh + 3.5, R.tunic, -1.6);
-        for (const [fx, k] of [[-4.5, 1], [-1.5, -1], [2.5, 1], [5, -1]]) {
-          S.crease(cx + fx, hip - 3.5, cx + fx * 0.8 + k * 0.5, hip - 8, R.tunic, -1);
-          S.crease(cx + fx + 0.5, hip - 3.5, cx + fx * 0.8 + 0.5 + k * 0.5, hip - 7, R.tunic, 0.8);
-        }
-        S.fillPoly([[cx - w + 0.5, sh + 1], [cx - w + 3, sh + 1], [cx + w - 0.5, hip - 4.5], [cx + w - 0.5, hip - 2.5]], R.belt, { index: 2 });
-        S.hair(cx - w + 1.2, sh + 1, cx + w - 1, hip - 3, Palette.color(R.belt, 4));
-        S.fillRect(cx - 1, sh + 5.5, 2, 2, R.guard, { shade: 'bevel', index: 4, bevel: 0.5 });
-      } else if (front && dir === 'down') {
-        // Brustriemen
-        S.line(cx - w + 1, sh + 1, cx + w - 2, hip - 3, Palette.color(R.belt, 1));
-        S.line(cx - w + 2, sh + 1, cx + w - 1, hip - 3, Palette.color(R.belt, 3));
-      }
-      // Gürtel + Schnalle
-      S.fillRect(cx - w + 0.5, hip - 3, (w - 0.5) * 2, 2, R.belt, { shade: 'bevel', index: 2 });
-      if (dir !== 'up') S.fillRect(cx + (dir === 'side' ? 2 : -1), hip - 3, 2, 2, R.guard, { index: 5 });
-      if (S.hd) {
-        // Gürtelnaht und gefasste Schnalle
-        for (let x = -w + 1.5; x < w - 1; x += 1.5) S.tint(cx + x, hip - 2.5, R.belt, 1.4);
-        if (dir !== 'up') S.dot(cx + (dir === 'side' ? 2.5 : 0), hip - 2.5, Palette.color(R.belt, 0));
+    /* ---------- Rumpf ---------- */
+
+    const torso = () => {
+      const side = dir === 'side';
+      const shW = side ? 3.6 : B.shoulder, wW = side ? 3.2 : B.waist, hW = side ? 3.4 : B.hipHalf;
+      const turn = dir === 'down' ? 0.7 : dir === 'up' ? -0.7 : 0;
+      const pts = [
+        [cx - shW + 0.6 + turn, sh - 0.4], [cx + shW - 0.6 + turn * 0.3, sh - 0.4],
+        [cx + shW + 0.5 - turn * 0.5, sh + 2.4], [cx + wW - turn * 0.4, hip - 4.6],
+        [cx + hW, hip + 0.6], [cx - hW, hip + 0.6], [cx - wW, hip - 4.6], [cx - shW - 0.4, sh + 2.4],
+      ];
+      if (side) { pts[0][0] -= 0.6; pts[3][0] += 0.6; } // Brust nach vorn, Rücken gerade
+      S.fillPoly(pts, R.tunic, { vertical: 0.55, contour: true, tex: A.chain ? 'chain' : undefined });
+      // Unterteil: Waffenrock / Kettensaum / Plattenrock
+      const skirtTop = hip - 1.2, skirtLen = A.tassets ? 5.2 : 4.6;
+      if (A.chain || A.tassets) {
+        S.fillPoly([[cx - hW - 0.3, skirtTop], [cx + hW + 0.3, skirtTop], [cx + hW + 1, skirtTop + skirtLen + 1.2], [cx - hW - 1, skirtTop + skirtLen + 1.2]], 'iron', { tex: 'chain', texAmp: 1, bias: -1, contour: true });
       }
       if (A.tassets) {
-        // Plattenrock: Streifen mit dunklen Fugen und hellem Saum
-        S.fillPoly([[cx - w + 0.5, hip - 1], [cx + w - 0.5, hip - 1], [cx + w + 1, hip + 6], [cx - w - 1, hip + 6]], RA, { bias: -1 });
-        for (let x = Math.round(cx - w) + 2; x < cx + w; x += 3) for (let y = Math.round(hip); y <= hip + 6; y++) S.shift(x, y, RA, -2);
-        for (let x = Math.round(cx - w - 1); x <= cx + w + 1; x++) S.shift(x, Math.round(hip + 5), RA, 1);
-      } else {
-        // Waffenrock unter dem Gürtel
-        S.fillPoly([[cx - w + 0.5, hip - 1], [cx + w - 0.5, hip - 1], [cx + w + 0.5, hip + 4], [cx - w - 0.5, hip + 4]], R.tunic, { bias: -1 });
-      }
-    };
-
-    /** Schulterplatten (statt Kapuzenkragen), zweilagig mit Nietenpunkt. */
-    const pauldron = (x, y, mirror) => {
-      S.fillEllipse(x, y + 2.4, 3.2, 2.6, RA, { bias: -1 });
-      S.fillEllipse(x, y, 3.9, 3.1, RA, { contrast: 1.3 });
-      for (let k = -3; k <= 3; k++) S.shift(x + k, Math.round(y + 2.2 - Math.abs(k) * 0.25), RA, -2);
-      if (S.hd) {
-        S.dot(x + (mirror ? 1 : -1), y - 0.5, Palette.color(R.guard, 6)); S.dot(x + (mirror ? 1 : -1), y, Palette.color(R.guard, 3));
-        S.crease(x - 3, y + 1.5, x + 3, y + 1.5, RA, 1.2);
-        for (const k of [-2.5, 0, 2.5]) S.tint(x + k, y + 3.6, RA, 1.8);
-      } else S.set(x + (mirror ? 1 : -1), y - 0.5, Palette.color(R.guard, 5));
-    };
-    const shoulders = (face) => {
-      if (A.gorget) {
-        if (face === 'side') S.fillEllipse(cx + 0.5, sh + 0.5, 2.8, 1.7, RA);
-        else S.fillCapsule(cx - 3, sh + 0.5, cx + 3, sh + 0.5, 1.7, 1.7, RA);
-      }
-      if (!A.pauldrons) return;
-      if (face === 'side') pauldron(cx - 0.5, sh + 2, false);
-      else { pauldron(cx - B.shoulder + 0.5, sh + 1.5, false); pauldron(cx + B.shoulder - 0.5, sh + 1.5, true); }
-    };
-
-    /** HD-Gesicht: Brauen, Lidschatten, Iris mit Glanzpunkt, Nase, Mund, Wangen. */
-    const faceHD = (face) => {
-      const sk = (i) => Palette.color(R.skin, i), y = head + 2;
-      const brow = bare ? Palette.color(RH, 1) : sk(1), dark = Palette.darken(eye, 0.28);
-      if (face === 'down') {
-        for (const m of [-1, 1]) {
-          const ex = cx + m * 2 - 0.5;
-          S.hair(ex - 0.5, y - 1, ex + 1, y - 1, brow);
-          for (const k of [-0.5, 0, 0.5, 1]) S.dot(ex + k, y - 0.5, sk(1));
-          S.dot(ex - 0.5 + (m > 0 ? 1.5 : 0), y, Palette.color('bone', 5));
-          S.dot(ex, y, eye); S.dot(ex + 0.5, y, dark); S.dot(ex, y + 0.5, Palette.darken(eye, 0.6)); S.dot(ex + 0.5, y + 0.5, dark);
-          S.tint(ex + m * 0.5, y + 1.5, R.skin, 0.6); // Wange
+        const n = side ? 2 : 3, w = (hW * 2 + 1.5) / n;
+        for (let k = 0; k < n; k++) {
+          const x0 = cx - hW - 0.75 + k * w;
+          S.fillPoly([[x0 + 0.2, skirtTop], [x0 + w - 0.2, skirtTop], [x0 + w + 0.1, skirtTop + skirtLen], [x0 - 0.1, skirtTop + skirtLen]], RA, { contrast: 1.2, contour: true, bias: k === n - 1 ? -0.6 : 0 });
+          if (S.hd) S.crease(x0 + 0.4, skirtTop + skirtLen - 0.6, x0 + w - 0.4, skirtTop + skirtLen - 0.6, RA, 1.3);
         }
-        S.dot(cx, y + 1, sk(5)); S.dot(cx - 0.5, y + 1.5, sk(6)); S.dot(cx, y + 1.5, sk(3)); S.dot(cx - 0.5, y + 2, sk(2)); S.dot(cx, y + 2, sk(2));
-        S.hair(cx - 1, y + 3, cx + 0.8, y + 3, sk(1)); S.hair(cx - 0.5, y + 3.5, cx + 0.5, y + 3.5, sk(5));
-      } else {
-        const ex = cx + 4;
-        S.hair(ex - 0.5, y - 1, ex + 1, y - 1, brow);
-        S.dot(ex - 0.5, y - 0.5, sk(1)); S.dot(ex, y - 0.5, sk(1)); S.dot(ex + 0.5, y - 0.5, sk(1));
-        S.dot(ex - 0.5, y, Palette.color('bone', 5)); S.dot(ex, y, eye); S.dot(ex + 0.5, y, dark); S.dot(ex, y + 0.5, dark); S.dot(ex + 0.5, y + 0.5, dark);
-        S.hair(ex, y + 3, ex + 1.5, y + 3, sk(1)); S.dot(ex + 0.5, y + 3.5, sk(5));
-      }
-    };
-
-    /** Offenes, lockiges Haar ohne Kapuze. */
-    const hairRamp = Palette.ramp(RH);
-    const isHair = (x, y) => {
-      const c = S.get(x, y);
-      return c[3] && hairRamp.some((h) => h[0] === c[0] && h[1] === c[1] && h[2] === c[2]);
-    };
-    const bareHead = (face) => {
-      const ccx = Math.round(cx);
-      if (face === 'down') {
-        S.fillEllipse(cx, head + 0.8, B.headR, B.headR - 0.5, RH);                // Haar hinten
-        S.fillEllipse(cx, head + 1.4, 4.4, 4.9, R.skin);                          // Gesicht
-        S.set(cx - 5, head + 2, Palette.color(R.skin, 3)); S.set(cx + 5, head + 2, Palette.color(R.skin, 4)); // Ohren
-        S.fillEllipse(cx, head - 2.6, 5.2, 2.8, RH);                              // Schopf
-        S.fillEllipse(cx - 2.5, head - 0.6, 1.4, 1.1, RH);                        // Stirnlocken
-        S.fillEllipse(cx + 2, head - 0.9, 1.2, 1, RH);
-        for (let x = -3; x <= 3; x++) S.shift(cx + x, head + 0.6, R.skin, -2);    // Schatten unter dem Haar
-        if (S.hd) faceHD('down');
-        else {
-          S.set(cx - 2, head + 2, eye); S.set(cx + 2, head + 2, eye);
-          S.set(cx - 2, head + 3, Palette.darken(eye, 0.45)); S.set(cx + 2, head + 3, Palette.darken(eye, 0.45));
-          S.set(cx, head + 4.6, Palette.color(R.skin, 2));                        // Mund
-        }
-      } else if (face === 'side') {
-        S.fillEllipse(cx - 1, head + 0.5, B.headR - 0.5, B.headR - 0.3, RH);
-        S.fillCapsule(cx - 3, head + 2, cx - 3.5, head + 5.5, 2.4, 1.8, RH);      // Nacken
-        S.fillEllipse(cx + 2.6, head + 1.6, 3.4, 4.6, R.skin);
-        S.set(cx + 6, head + 2.5, Palette.color(R.skin, 4));                      // Nase
-        S.fillEllipse(cx - 0.5, head - 2.5, 5, 3, RH);
-        S.fillEllipse(cx + 3.5, head - 1, 1.6, 1.2, RH);                          // Stirnlocke
-        S.fillEllipse(cx - 0.3, head + 1.8, 1.1, 1.4, R.skin, { bias: -1 });      // Ohr
-        if (S.hd) faceHD('side');
-        else {
-          S.set(cx + 4, head + 2, eye);
-          S.set(cx + 4, head + 3, Palette.darken(eye, 0.45));
-        }
-      } else {
-        S.fillEllipse(cx, head, B.headR + 0.2, B.headR, RH);
-        S.fillCapsule(cx, head + 3, cx, head + 5.5, 3.2, 2.4, RH);
-        S.set(cx - 6.5, head + 1.5, Palette.color(R.skin, 3)); S.set(cx + 6.5, head + 1.5, Palette.color(R.skin, 4));
-      }
-      if (S.hd) {
-        // Locken am Umriss: kleine Büschel, damit das Haar nicht wie ein Helm wirkt
-        const back = face === 'side';
-        for (let k = 0; k < 9; k++) {
-          const a = (back ? 150 + k * 22 : 178 + k * 23) * DEG, rr = B.headR - 0.3 + ((k * 37) % 5) * 0.14;
-          const lx = cx + (back ? -0.8 : 0) + Math.cos(a) * rr, ly = head + (back ? 0 : -0.4) + Math.sin(a) * (rr - 0.4);
-          S.fillEllipse(lx, ly, 1.35, 1.2, RH, { bias: (k % 3) - 1, spec: false });
-        }
-        return;
-      }
-      // Locken: Muster aus hellen und dunklen Pixeln, nur auf Haarpixeln
-      for (let y = Math.floor(head - B.headR - 2); y <= head + B.headR + 2; y++) {
-        for (let x = ccx - 9; x <= ccx + 9; x++) {
-          if (!isHair(x, y)) continue;
-          // Wellenmuster: versetzte Bögen statt gleichmäßiger Punkte
-          const k = (((x * 2 + y * 3 + ((y >> 1) & 1) * 2) % 9) + 9) % 9;
-          if (k === 0) S.shift(x, y, RH, -2);
-          else if (k === 1) S.shift(x, y, RH, -1);
-          else if (k === 5) S.shift(x, y, RH, 1);
+      } else if (!A.chain) {
+        const slit = dir === 'side' ? 0 : 0.4;
+        for (const s of side ? [0] : [-1, 1]) {
+          const xa = side ? cx - hW : s < 0 ? cx - hW - 0.2 : cx + slit, xb = side ? cx + hW : s < 0 ? cx - slit : cx + hW + 0.2;
+          S.fillPoly([[xa, skirtTop], [xb, skirtTop], [xb + (s >= 0 ? 0.9 : 0.2), skirtTop + skirtLen], [xa - (s <= 0 ? 0.9 : 0.2), skirtTop + skirtLen + 0.4]], R.tunic, { bias: -0.6, contour: true, vertical: 0.3 });
         }
       }
-    };
-    const headPart = (face) => (bare ? bareHead(face) : hoodHead(face));
-    const collar = (xL, xR, sideShift, face) => (bare ? shoulders(face) : mantle(xL, xR, sideShift));
-
-    const mantle = (xL, xR, sideShift) => {
-      S.fillPoly([[cx + xL + 2, head + 3], [cx + xR - 2, head + 3], [cx + xR + 2 + sideShift, sh + 4], [cx + xL - 2 + sideShift, sh + 5]], R.hood, { vertical: 0.9 });
-    };
-
-    const hoodHead = (face) => {
-      const hx = cx + (face === 'side' ? -0.5 : 0);
-      S.fillEllipse(hx, head, B.hoodR - (face === 'side' ? 0.3 : 0), B.hoodR, R.hood);
-      // Kapuzenspitze
-      S.fillCapsule(hx - (face === 'side' ? 2 : 0), head - B.hoodR + 1, hx - (face === 'side' ? 3.5 : 0), head - B.hoodR - 1.2, 1.4, 0.7, R.hood);
-      if (face === 'down') {
-        S.fillEllipse(cx, head + 1.6, 4.6, 4.9, R.skin);
-        for (let x = -4; x <= 4; x++) { S.shift(cx + x, head - 2, R.skin, -3); S.shift(cx + x, head - 1, R.skin, -2); }
+      // Brustpanzer
+      if (A.plate && dir !== 'up') {
+        const pw = side ? 3.4 : B.shoulder - 1.1;
+        const pp = [[cx - pw + turn, sh + 0.2], [cx + pw + turn * 0.3, sh + 0.2], [cx + pw - 0.6, sh + 5], [cx + wW - 0.6, hip - 3.2], [cx + (side ? 1.5 : 0), hip - 2.2], [cx - wW + 0.6, hip - 3.2], [cx - pw + 0.4, sh + 5]];
+        S.fillPoly(pp, RA, { contrast: 1.35, vertical: 0.7, contour: true });
+        if (dir === 'down') {
+          for (let y = sh + 1; y < hip - 3; y += S.hd ? 0.5 : 1) { S.tint(cx + turn * 0.6 - 0.2, y, RA, 1.3); S.tint(cx + turn * 0.6 + 0.4, y, RA, -1.3); }
+          if (A.emblem) {
+            const ey = sh + 5;
+            for (let a = 0; a < 360; a += S.hd ? 12 : 30) S.tint(cx + turn * 0.6 + Math.cos(a * DEG) * 2.1, ey + Math.sin(a * DEG) * 1.9, RA, a > 200 && a < 340 ? -1.6 : 1.6);
+            S.fillEllipse(cx + turn * 0.6, ey, 0.9, 0.9, R.guard, { contrast: 1.4 });
+          }
+        }
+        if (S.hd) Eboria.Shared.PixelMotifs.scratches(S, cx - pw, sh + 1, pw * 2, hip - sh - 4, RA, seed + 9, 4);
+      } else if (dir === 'down') {
+        // Wams: Mittelnaht mit Schnürung, Brustriemen
+        const mx = cx + turn * 0.6;
+        Eboria.Shared.PixelMotifs.stitch(S, mx, sh + 3.2, mx - 0.3, hip - 2.2, R.tunic);
         if (S.hd) {
-          faceHD('down');
-          // Kapuzensaum
-          for (let a = 160; a <= 380; a += 5) S.tint(cx + Math.cos(a * DEG) * 5.1, head + 1.4 + Math.sin(a * DEG) * 5.4, R.hood, a < 270 ? 1.5 : 0.8);
-        } else {
-          S.set(cx - 2, head + 2, eye); S.set(cx + 2, head + 2, eye);
-          S.set(cx - 2, head + 3, Palette.darken(eye, 0.45)); S.set(cx + 2, head + 3, Palette.darken(eye, 0.45));
+          for (let y = sh + 3.6; y < sh + 8; y += 1.4) { S.dot(mx - 0.6, y, col(R.belt, 1)); S.dot(mx + 0.4, y + 0.5, col(R.belt, 1)); S.dot(mx, y + 0.3, col('linen', 4)); }
+          // Faltenwurf zur Taille
+          for (const [fx, k] of [[-3.5, 1], [3, -1]]) { S.crease(cx + fx, hip - 2.5, cx + fx * 0.75 + k, hip - 7, R.tunic, -1.4); S.crease(cx + fx + 0.5, hip - 2.5, cx + fx * 0.75 + k + 0.5, hip - 6.5, R.tunic, 0.9); }
         }
-      } else if (face === 'side') {
-        S.fillEllipse(cx + 3, head + 1.6, 3.1, 4.6, R.skin);
-        for (let x = 1; x <= 6; x++) S.shift(cx + x, head - 2, R.skin, -3);
-        S.fillCapsule(cx + 0.5, head - 4.5, cx + 5.5, head - 2.8, 1.4, 1, R.hood);
-        if (S.hd) faceHD('side');
-        else {
-          S.set(cx + 4, head + 2, eye);
-          S.set(cx + 4, head + 3, Palette.darken(eye, 0.45));
+        if (def.weapon) {
+          // Schwertgehänge: Riemen von der rechten Schulter zur linken Hüfte
+          const sx0 = cx - B.shoulder + 1.6, sy0 = sh + 0.3, ex1 = cx + B.hipHalf - 0.6, ey1 = hip - 1.8;
+          for (let t = 0; t <= 1; t += S.hd ? 0.02 : 0.05) {
+            const x = sx0 + (ex1 - sx0) * t, y = sy0 + (ey1 - sy0) * t;
+            S.set(x, y, col(R.belt, 2)); S.set(x + 0.5, y + (S.hd ? 0.5 : 1), col(R.belt, 1));
+            if (S.hd) S.dot(x, y - 0.5, col(R.belt, 4));
+          }
+          S.fillRect(sx0 + (ex1 - sx0) * 0.45 - 0.8, sy0 + (ey1 - sy0) * 0.45 - 0.8, 1.6, 1.6, R.guard, { shade: 'bevel', index: 4, bevel: 0.5 });
         }
-      } else {
-        // Rückseite: Naht der Kapuze
-        for (let y = -5; y <= 5; y++) S.shift(cx, head + y, R.hood, -1);
+      } else if (dir === 'up' && S.hd) {
+        S.crease(cx, sh + 1, cx, hip - 2, R.tunic, -1.2);                       // Rückennaht
+        for (const fx of [-3, 3]) S.crease(cx + fx, sh + 2, cx + fx * 0.7, hip - 3, R.tunic, -0.9);
+      }
+      // Gürtel mit Schnalle, Tasche
+      const bw = side ? 3.6 : B.hipHalf + 0.2;
+      S.fillPoly([[cx - bw, hip - 2.6], [cx + bw, hip - 2.6], [cx + bw + 0.1, hip - 0.6], [cx - bw - 0.1, hip - 0.6]], R.belt, { index: 2.5, contour: true });
+      if (S.hd) { S.crease(cx - bw, hip - 2.4, cx + bw, hip - 2.4, R.belt, 1.4); Eboria.Shared.PixelMotifs.stitch(S, cx - bw + 0.5, hip - 1.4, cx + bw - 0.5, hip - 1.4, R.belt, 1.2); }
+      if (dir !== 'up') {
+        const bx = side ? cx + 2.2 : cx + turn * 0.6;
+        S.fillRect(bx - 1, hip - 2.9, 2, 2.6, R.guard, { shade: 'bevel', index: 4, bevel: 0.5 });
+        if (S.hd) S.dot(bx - 0.1, hip - 1.8, col(R.guard, 0));
+      }
+      if (dir === 'down' || dir === 'side') {
+        // Gürteltasche mit Lasche
+        const px = dir === 'side' ? cx - 2.6 : cx - B.hipHalf + 1.3;
+        S.fillRect(px - 1.5, hip - 1.4, 3, 3, R.belt, { shade: 'bevel', index: 3, bevel: 0.5, contour: true });
+        S.fillPoly([[px - 1.7, hip - 1.6], [px + 1.7, hip - 1.6], [px + 1.4, hip + 0.2], [px - 1.4, hip + 0.2]], R.belt, { index: 4, contour: true });
+        if (S.hd) S.dot(px, hip - 0.2, col(R.guard, 5));
       }
     };
 
-    const s = pose.stride || 0;
-    const sw = pose.swing || 0;
-    const atk = pose.attack;
-    const phase = pose.phase || 0;
+    /* ---------- Kopf ---------- */
+
+    const neck = () => {
+      if (dir === 'up') S.fillCapsule(cx, sh + 0.5, cx, hy + 2, 1.6, 1.5, bare ? R.skin : R.hood, { bias: -1 });
+      else S.fillCapsule(cx + (dir === 'side' ? 0.8 : 0), sh + 0.5, cx + (dir === 'side' ? 1 : 0), hy + 2.5, 1.5, 1.4, R.skin, { bias: -1, contour: true });
+    };
+
+    /** Gesicht von vorn (3/4): tiefe Augenhöhlen, Brauen, Nase mit Schattenseite, Mund. */
+    const faceDown = (fx, fyc, shadowed) => {
+      const sk = (i) => col(R.skin, i);
+      const ey = fyc + 0.2;
+      for (const m of [-1, 1]) {
+        const ex = fx + m * 1.6 + (m > 0 ? -0.2 : 0);
+        if (S.hd) {
+          if (!shadowed) {
+            S.hair(ex - 0.8, ey - 1.1, ex + 0.6, ey - 1.1 + (m > 0 ? 0.2 : 0), bare ? col(RH, 1) : sk(1)); // Braue
+            S.dot(ex - 0.5, ey - 0.5, sk(2)); S.dot(ex, ey - 0.5, sk(2)); S.dot(ex + 0.5, ey - 0.5, sk(2)); // Augenhöhle
+          }
+          if (shadowed || def.eyeGlow) {
+            // Augenglanz im Schatten der Kapuze
+            S.dot(ex, ey, eye); S.dot(ex - 0.5, ey, Palette.darken(eye, 0.5)); S.dot(ex + 0.5, ey, Palette.darken(eye, 0.3));
+            if (def.eyeGlow) { S.dot(ex, ey - 0.5, eye, 0.6); S.dot(ex + 0.5, ey - 0.5, eye, 0.35); }
+          } else {
+            // dunkle Iris mit Lichtpunkt, Unterlid
+            S.dot(ex - 0.5, ey, Palette.darken(eye, 0.55)); S.dot(ex, ey, Palette.darken(eye, 0.22)); S.dot(ex - 0.5, ey - 0.5, Palette.darken(eye, 0.9));
+            S.dot(ex, ey + 0.5, sk(3));
+          }
+        } else {
+          S.set(ex, ey, eye);
+        }
+      }
+      if (S.hd && !shadowed) {
+        S.dot(fx + 0.3, ey + 1, sk(2)); S.dot(fx + 0.3, ey + 1.5, sk(2)); S.dot(fx - 0.2, ey + 1.5, sk(5)); // Nase
+        S.hair(fx - 0.9, ey + 2.6, fx + 0.9, ey + 2.6, sk(1));                                        // Mund
+        S.dot(fx, ey + 3.1, sk(4));
+        S.tint(fx + 2.6, ey + 1.5, R.skin, -1); S.tint(fx + 2.6, ey + 2, R.skin, -1);                 // Wangenschatten
+      } else if (S.hd && shadowed) {
+        S.hair(fx - 0.6, ey + 2.6, fx + 0.6, ey + 2.6, sk(1));
+      } else if (!shadowed) S.set(fx, ey + 2.5, sk(1));
+    };
+
+    const faceSide = (fx, fyc) => {
+      const sk = (i) => col(R.skin, i);
+      const ex = fx + 1.2, ey = fyc + 0.2;
+      if (S.hd) {
+        if (bare) S.hair(ex - 0.5, ey - 1.1, ex + 1, ey - 1.1, col(RH, 1));
+        S.dot(ex, ey, eye); S.dot(ex - 0.5, ey, Palette.darken(eye, 0.4)); S.dot(ex, ey - 0.5, sk(2));
+        if (def.eyeGlow) S.dot(ex + 0.5, ey, eye, 0.6);
+        S.hair(ex + 0.2, ey + 2.6, ex + 1.5, ey + 2.6, sk(1));
+      } else S.set(ex, ey, eye);
+    };
+
+    /** Haar-Strähnen als spitze Büschel entlang eines Bogens. */
+    const locks = (hx, hyc, r, from, to, count, len, o) => {
+      o = o || {};
+      const rnd = Util.rng(seed + (o.seed || 0));
+      for (let k = 0; k < count; k++) {
+        const a = (from + ((to - from) * k) / Math.max(1, count - 1) + (rnd() - 0.5) * 8) * DEG;
+        const bx = hx + Math.cos(a) * r * 0.7, by = hyc + Math.sin(a) * r * 0.7;
+        const l = len * (0.75 + rnd() * 0.5), w = o.w || 1.3;
+        const tx = hx + Math.cos(a) * (r + l) + (o.sweep || 0), ty = hyc + Math.sin(a) * (r + l) + (o.droop || 0) + (pose.hairLag || 0) * 0.4;
+        const pxp = -Math.sin(a) * w, pyp = Math.cos(a) * w;
+        if (o.curl) {
+          // Locke: Knubbel in der Haarfarbe, heller Bogen oben links, dunkle Sichel unten rechts
+          const lx = (bx + tx) / 2, ly = (by + ty) / 2;
+          S.fillEllipse(lx, ly, 1.4, 1.25, RH, { rim: false, bias: rnd() < 0.3 ? -0.5 : 0 });
+          for (let q = 0; q < 360; q += S.hd ? 30 : 90) {
+            const qx = lx + Math.cos(q * DEG) * 1.05, qy = ly + Math.sin(q * DEG) * 0.95;
+            S.tint(qx, qy, RH, q > 160 && q < 290 ? 1.3 : q > 330 || q < 110 ? -1.3 : 0);
+          }
+        }
+        else S.fillPoly([[bx + pxp, by + pyp], [tx, ty], [bx - pxp, by - pyp]], RH, { contour: true, bias: rnd() < 0.3 ? -1 : 0, vertical: 0.3 });
+      }
+    };
+
+    const bareHead = () => {
+      const hx = cx + (dir === 'side' ? 0.6 : dir === 'down' ? -0.3 : 0);
+      const curly = !!def.curls;
+      if (dir === 'down') {
+        S.fillEllipse(hx, hy - 0.2, B.headR + 0.5, B.headR + 0.3, RH, { bias: -1 });              // Haar hinten
+        S.fillEllipse(hx, hy + 0.4, B.headR - 0.6, B.headR, R.skin, { contour: true });            // Schädel/Gesicht
+        S.fillEllipse(hx + 0.2, hy + 3, 2.4, 1.5, R.skin, { contour: false });                     // Kinn
+        S.fillEllipse(hx - B.headR + 0.5, hy + 1, 0.7, 1.1, R.skin, { bias: -1 });                 // Ohr
+        S.fillEllipse(hx + B.headR - 0.6, hy + 1, 0.7, 1.1, R.skin, { bias: -1 });
+        if (def.beard) {
+          const RB = R.beard || RH;
+          S.fillPoly([[hx - 2.9, hy + 1.6], [hx + 2.9, hy + 1.6], [hx + 2, hy + 4.6], [hx + 0.3, hy + 6.4], [hx - 1.6, hy + 4.8]], RB, { contour: true, vertical: 0.6 });
+        }
+        faceDown(hx, hy + 0.2, false);
+        // Schopf und Stirnsträhnen
+        S.fillEllipse(hx, hy - 2.3, B.headR - 0.2, 2.6, RH, { contour: true });
+        locks(hx, hy - 1.6, B.headR - 1.4, 200, 340, curly ? 9 : 6, curly ? 1.4 : 1.2, { curl: curly, droop: curly ? 1.3 : 0.5, w: 1.2 });
+        if (curly) { locks(hx, hy - 0.8, B.headR - 0.4, 178, 362, 9, 0.9, { curl: true, seed: 5 }); locks(hx, hy + 0.6, B.headR - 0.6, 150, 175, 2, 0.6, { curl: true, seed: 6 }); locks(hx, hy + 0.6, B.headR - 0.6, 365, 390, 2, 0.6, { curl: true, seed: 9 }); }
+        if (curly) locks(hx, hy - 1.4, B.headR - 3, 205, 335, 4, 0.8, { curl: true, seed: 11 });
+        else {
+          // Haar über den Ohren
+          S.fillPoly([[hx - B.headR - 0.2, hy - 1.6], [hx - B.headR + 1.6, hy - 1.2], [hx - B.headR + 0.9, hy + 2.2], [hx - B.headR - 0.4, hy + 1.6]], RH, { contour: true, vertical: 0.4 });
+          S.fillPoly([[hx + B.headR + 0.2, hy - 1.6], [hx + B.headR - 1.6, hy - 1.2], [hx + B.headR - 0.9, hy + 2.2], [hx + B.headR + 0.4, hy + 1.6]], RH, { contour: true, vertical: 0.4, bias: -0.5 });
+        }
+      } else if (dir === 'side') {
+        S.fillEllipse(hx - 0.8, hy, B.headR + 0.3, B.headR + 0.2, RH, { bias: -1 });
+        S.fillPoly([[hx - 0.6, hy - 3.6], [hx + 3.6, hy - 1.6], [hx + 4.4, hy + 1.1], [hx + 3.4, hy + 1.6], [hx + 3.6, hy + 2.6], [hx + 2.4, hy + 4.4], [hx - 0.4, hy + 3.6]], R.skin, { contour: true, vertical: 0.4 });
+        if (def.beard) S.fillPoly([[hx + 0.4, hy + 2], [hx + 3.4, hy + 2.6], [hx + 2.6, hy + 5.8], [hx + 0.4, hy + 4.2]], R.beard || RH, { contour: true });
+        S.fillEllipse(hx - 0.2, hy + 1, 0.9, 1.3, R.skin, { bias: -1, contour: true });              // Ohr
+        faceSide(hx + 1.4, hy + 0.2);
+        S.fillEllipse(hx - 0.6, hy - 2.2, B.headR - 0.4, 2.6, RH, { contour: true });
+        locks(hx - 0.8, hy - 1, B.headR - 1, 150, 290, curly ? 8 : 5, curly ? 1.2 : 2.2, { curl: curly, droop: 1, sweep: -0.6 });
+        if (curly) locks(hx - 1, hy, B.headR, 100, 230, 6, 0.8, { curl: true, seed: 3 });
+      } else {
+        S.fillEllipse(hx, hy, B.headR + 0.2, B.headR + 0.1, RH, { contrast: 0.9 });
+        S.fillEllipse(hx - B.headR - 0.1, hy + 1.2, 0.7, 1.1, R.skin, { bias: -1 });
+        S.fillEllipse(hx + B.headR + 0.1, hy + 1.2, 0.7, 1.1, R.skin, { bias: -1 });
+        locks(hx, hy, B.headR - 1, curly ? 0 : 20, curly ? 360 : 160, curly ? 14 : 7, curly ? 1 : 2.4, { curl: curly, droop: 1.6 });
+      }
+    };
+
+    /** Spitze Gugel mit tiefem Schatten; das Gesicht liegt fast ganz im Dunkeln. */
+    const hoodHead = () => {
+      const tipLag = (pose.sway || 0) * -0.9;
+      if (dir === 'down') {
+        const hx = cx - 0.3;
+        S.fillPoly([[hx - 2.6, hy - B.hoodR + 1.6], [hx + 0.9 + tipLag, hy - B.hoodR - 3], [hx + 2.6, hy - B.hoodR + 1.4]], R.hood, { vertical: 0.3 });
+        S.fillEllipse(hx, hy, B.hoodR, B.hoodR + 0.3, R.hood, { contour: true });
+        S.fillEllipse(hx + 0.1, hy + 1.1, 3.7, 4, R.hood, { index: 0 });                               // Öffnung
+        S.fillEllipse(hx + 0.2, hy + 3.1, 2.3, 1.7, R.skin, { bias: -1.2, onlyOpaque: true });         // Kinn im Schatten
+        faceDown(hx + 0.1, hy + 0.6, true);
+        if (def.beard) S.fillPoly([[hx - 2.2, hy + 2.8], [hx + 2.4, hy + 2.8], [hx + 1.6, hy + 5.8], [hx + 0.2, hy + 7.2], [hx - 1.4, hy + 5.8]], R.beard || 'hairGrey', { contour: true, vertical: 0.7 });
+        // heller Saum der Öffnung oben links, dunkler unten rechts
+        for (let a = 0; a < 360; a += S.hd ? 5 : 12) {
+          const x = hx + 0.1 + Math.cos(a * DEG) * 4.2, y = hy + 1.1 + Math.sin(a * DEG) * 4.5;
+          S.tint(x, y, R.hood, a > 150 && a < 300 ? 1.6 : -0.9);
+        }
+      } else if (dir === 'side') {
+        const hx = cx - 0.2;
+        S.fillPoly([[hx - 4.4, hy - 1.6], [hx - 3 + tipLag, hy - B.hoodR - 2.6], [hx + 0.6, hy - B.hoodR + 0.6]], R.hood, { vertical: 0.3 });
+        S.fillEllipse(hx, hy, B.hoodR - 0.2, B.hoodR + 0.3, R.hood, { contour: true });
+        S.fillPoly([[hx + 1.6, hy - 2.6], [hx + 5.2, hy - 0.4], [hx + 5.4, hy + 3.4], [hx + 2, hy + 4.6]], R.hood, { index: 0 });
+        S.fillPoly([[hx + 2.8, hy + 0.6], [hx + 4.8, hy + 1.2], [hx + 4.6, hy + 3.4], [hx + 2.6, hy + 4]], R.skin, { bias: -2 });
+        faceSide(hx + 2.4, hy + 0.8);
+        if (def.beard) S.fillPoly([[hx + 2.4, hy + 2.6], [hx + 4.8, hy + 3], [hx + 3.8, hy + 6.4], [hx + 2.2, hy + 4.8]], R.beard || 'hairGrey', { contour: true });
+        if (S.hd) for (let t = 0; t <= 1; t += 0.05) S.tint(hx + 1.6 + t * 0.4, hy - 2.6 + t * 7.2, R.hood, 1.6);
+      } else {
+        const hx = cx;
+        S.fillPoly([[hx - 2.4, hy - B.hoodR + 1.4], [hx - 0.6 + tipLag, hy - B.hoodR - 3.2], [hx + 2.4, hy - B.hoodR + 1.4]], R.hood, { vertical: 0.3 });
+        S.fillEllipse(hx, hy, B.hoodR, B.hoodR + 0.4, R.hood, { contour: true });
+        if (S.hd) { S.crease(hx, hy - B.hoodR, hx, hy + B.hoodR, R.hood, -1.5); S.crease(hx + 0.5, hy - B.hoodR + 1, hx + 0.5, hy + B.hoodR - 1, R.hood, 0.8); }
+      }
+    };
+
+    /** Schulterumhang (Kapuzenkragen) mit gezacktem Saum. */
+    const mantle = () => {
+      const w = dir === 'side' ? 4.6 : B.shoulder + 1.6, off = dir === 'side' ? -0.8 : dir === 'down' ? -0.2 : 0;
+      const hem = tatter(cx - w + off, cx + w + off, sh + 4.6, dir === 'side' ? 4 : 7, 1.2, phase, seed + 2);
+      S.fillPoly([[cx - 3 + off, hy + 3.2], [cx + 3 + off, hy + 3.2], [cx + w + off, sh + 2.4]].concat(hem).concat([[cx - w + off, sh + 2.4]]), R.hood, { vertical: 0.8, contour: true });
+      if (S.hd) for (const k of [-0.55, -0.1, 0.4]) S.crease(cx + off + k * w * 0.4, hy + 4, cx + off + k * w, sh + 4, R.hood, -1.3);
+    };
+
+    const head = () => (bare ? bareHead() : hoodHead());
+    const collar = () => {
+      if (!bare) return mantle();
+      if (A.gorget) {
+        if (dir === 'side') S.fillEllipse(cx + 0.6, sh + 0.3, 2.6, 1.6, RA, { contrast: 1.3, contour: true });
+        else S.fillCapsule(cx - 2.8, sh + 0.2, cx + 2.8, sh + 0.2, 1.6, 1.6, RA, { contrast: 1.3, contour: true });
+      }
+    };
+
+    /* ---------- Umhang ---------- */
+
+    const cloakBack = () => {
+      if (!hasCloak) return;
+      const cl = B.cloakLen;
+      if (dir === 'down') {
+        const w0 = B.shoulder + 0.5, w1 = B.shoulder + 3 + flare * 0.6;
+        S.fillPoly([[cx - w0, sh + 0.6], [cx + w0, sh + 0.6], [cx + w1 + sway, sh + cl - 3]].concat(tatter(cx - w1 + sway, cx + w1 + sway, sh + cl, 7, 1.6, phase, seed)).concat([[cx - w1 + sway, sh + cl - 3]]), R.cloak, { bias: -1.2, vertical: 0.3 });
+      } else if (dir === 'side') {
+        const back = 3 + flare * 3.5 + Math.abs(sway) * 0.6;
+        S.fillPoly([[cx + 1.2, sh - 0.2], [cx - 2.8, sh + 0.4], [cx - 3.5 - back * 0.5, sh + cl * 0.55], [cx - 2.5 - back, sh + cl - 2.5]].concat(tatter(cx - 3 - back, cx + 0.8, sh + cl - flare * 1.5, 5, 1.6, phase, seed)).concat([[cx + 1.4, sh + cl * 0.5]]), R.cloak, { bias: -0.6, vertical: 0.5 });
+        if (S.hd) for (const k of [0.3, 0.6]) S.crease(cx - 1 - back * k * 0.5, sh + 3, cx - 2 - back * k, sh + cl - 3, R.cloak, -1.5);
+      }
+    };
+
+    const cloakFront = () => {
+      // Rückansicht: Umhang deckt den Rücken
+      if (!hasCloak || dir !== 'up') return;
+      const cl = B.cloakLen, w0 = B.shoulder - 0.2, w1 = B.shoulder + 2.4 + flare * 0.5;
+      S.fillPoly([[cx - w0, sh + 0.2], [cx + w0, sh + 0.2], [cx + w1 + sway, sh + cl - 3]].concat(tatter(cx - w1 + sway, cx + w1 + sway, sh + cl, 7, 1.6, phase, seed)).concat([[cx - w1 + sway, sh + cl - 3]]), R.cloak, { vertical: 0.35, contour: true });
+      if (S.hd) {
+        for (const k of [-0.6, -0.2, 0.25, 0.65]) {
+          S.crease(cx + k * w0 * 0.7, sh + 3, cx + k * w1 + sway * 0.7, sh + cl - 2, R.cloak, -1.6);
+          S.crease(cx + k * w0 * 0.7 + 0.5, sh + 3, cx + k * w1 + sway * 0.7 + 0.5, sh + cl - 3, R.cloak, 1);
+        }
+      }
+    };
+
+    /* ---------- Zusammensetzen ---------- */
+
+    const legs = pose.legs || [{}, {}];
+    const arms = pose.arms || [0, 0];
+    const sword = (hx, hy, ang, len) => { if (def.weapon) drawSword(S, hx, hy, ang, len, R); };
+    const scabbard = (x0, y0, x1, y1) => { if (def.weapon) drawScabbard(S, x0, y0, x1, y1, R); };
+    const hand = (sx, sy, a) => [sx + Math.cos(a.angle) * (B.upperArm + B.foreArm) * a.reach * 0.92, sy + Math.sin(a.angle) * (B.upperArm + B.foreArm) * a.reach * 0.92];
 
     if (dir === 'down') {
-      if (hasCloak) {
-        S.fillPoly([[cx - B.shoulder, sh + 1], [cx + B.shoulder, sh + 1]].concat(
-          tatter(cx - B.shoulder - 3, cx + B.shoulder + 3, sh + cl, 6, 2, phase)), R.cloak, { bias: -1 });
-      }
-      leg(cx - B.hipW, s, 'l');
-      leg(cx + B.hipW, -s, 'r');
-      torso(7, true);
-      // Linker Arm (Schildseite, Bildschirm rechts)
-      arm(cx + B.shoulder, sh + 2, cx + B.shoulder + 1, sh + B.armLen + 1 + sw * 1.5);
-      const shX = cx - B.shoulder, shY = sh + 2;
+      const nsx = cx - B.shoulder + 0.9, fsx = cx + B.shoulder - 1.2, shY = sh + 1.4;
+      cloakBack();
+      scabbard(cx + B.hipHalf - 0.2, hip - 1, cx + B.hipHalf + 2.6, hip + 10);
+      leg(cx + B.hipW - 0.3, 1, legs[1], { bias: -0.4 });
+      leg(cx - B.hipW, -1, legs[0]);
+      // hinterer Arm (Schildseite)
+      arm(fsx, shY, fsx + 1.2 + arms[1] * 0.4, shY + 13.6 + arms[1] * 1.4, -1, { bias: -0.4, mirror: true });
+      torso();
+      neck();
       if (atk) {
-        const hx = shX + Math.cos(atk.angle) * B.armLen * atk.reach, hy = shY + Math.sin(atk.angle) * B.armLen * atk.reach;
-        if (bare) {
-          arm(shX, shY, hx, hy);
-          sword(S, hx, hy, atk.angle, wlen, R);
-          collar(-8, 8, 0, 'down');
-          headPart('down');
-        } else {
-          mantle(-8, 8, 0);
-          hoodHead('down');
-          arm(shX, shY, hx, hy);
-          sword(S, hx, hy, atk.angle, wlen, R);
-        }
+        const [hx, hy] = hand(nsx, shY, atk);
+        if (atk.behind) { sword(hx, hy, atk.angle, wlen); arm(nsx, shY, hx, hy, 1); collar(); head(); }
+        else { collar(); head(); arm(nsx, shY, hx, hy, 1); sword(hx, hy, atk.angle, wlen); }
       } else {
-        const hx = shX - 1, hy = sh + B.armLen + 1 - sw * 1.5;
-        arm(shX, shY, hx, hy);
-        sword(S, hx, hy, 100 * DEG, wlen - 2, R);
-        collar(-8, 8, 0, 'down');
-        headPart('down');
+        collar(); head();
+        const hx = nsx - 1.4 - arms[0] * 0.4, hy = shY + 13.6 + arms[0] * 1.4;
+        arm(nsx, shY, hx, hy, 1);
+        sword(hx, hy, (100 + arms[0] * 4) * DEG, wlen - 1);
       }
     } else if (dir === 'up') {
-      const shX = cx + B.shoulder, shY = sh + 2;
+      const nsx = cx + B.shoulder - 0.9, fsx = cx - B.shoulder + 0.9, shY = sh + 1.4;
       let hx, hy, ang;
-      if (atk) {
-        hx = shX + Math.cos(atk.angle) * B.armLen * atk.reach; hy = shY + Math.sin(atk.angle) * B.armLen * atk.reach; ang = atk.angle;
-      } else {
-        hx = shX + 1; hy = sh + B.armLen + 1 + sw * 1.5; ang = 80 * DEG;
-      }
-      sword(S, hx, hy, ang, wlen - (atk ? 0 : 2), R); // hinter dem Körper
-      leg(cx - B.hipW, s, 'l');
-      leg(cx + B.hipW, -s, 'r');
-      torso(7, false);
-      if (hasCloak) {
-        S.fillPoly([[cx - B.shoulder + 1, sh + 2], [cx + B.shoulder - 1, sh + 2]].concat(
-          tatter(cx - B.shoulder - 2, cx + B.shoulder + 2, sh + cl, 6, 2, phase)), R.cloak, { vertical: 0.4 });
-      }
-      arm(cx - B.shoulder, sh + 2, cx - B.shoulder - 1, sh + B.armLen + 1 - sw * 1.5);
-      arm(shX, shY, hx, hy);
-      collar(-8, 8, 0, 'up');
-      headPart('up');
+      if (atk) { [hx, hy] = hand(nsx, shY, atk); ang = atk.angle; }
+      else { hx = nsx + 1.2 - arms[0] * 0.4; hy = shY + 13.6 + arms[0] * 1.4; ang = 80 * DEG; }
+      if (!atk || !atk.front) sword(hx, hy, ang, wlen - (atk ? 0 : 1));  // hinter dem Körper
+      leg(cx - B.hipW, -1, legs[1]);
+      leg(cx + B.hipW, 1, legs[0]);
+      scabbard(cx - B.hipHalf + 0.4, hip - 1, cx - B.hipHalf - 2.2, hip + 9.5);
+      torso();
+      neck();
+      arm(fsx, shY, fsx - 1.2 - arms[1] * 0.4, shY + 13.6 + arms[1] * 1.4, 1, { bias: -0.3 });
+      if (!atk) arm(nsx, shY, hx, hy, -1, { mirror: true });
+      cloakFront();
+      if (atk) { arm(nsx, shY, hx, hy, -1, { mirror: true }); if (atk.front) sword(hx, hy, ang, wlen); }
+      collar();
+      head();
     } else {
-      // Seitenansicht (nach rechts)
-      arm(cx + 1, sh + 2, cx + 1 - sw * 4, sh + B.armLen + 1, -1); // hinterer Arm
-      leg(cx, -s, 'b', -1);                                         // hinteres Bein
-      if (hasCloak) {
-        S.fillPoly([[cx - 3, sh + 1], [cx + 3, sh + 1], [cx + 2, sh + cl - 3]].concat(
-          tatter(cx - 10 - Math.abs(s) * 1.5, cx + 1, sh + cl, 4, 2, phase)), R.cloak, { bias: -1 });
-      }
-      torso(4.5, true);
-      leg(cx, s, 'f');
-      if (!bare) mantle(-5, 5, -1);
-      headPart('side');
-      const shX = cx - 1, shY = sh + 3;
+      const shX = cx - 0.6, shY = sh + 2;
+      arm(cx + 0.8, sh + 1.8, cx + 0.8 - arms[1] * 4, sh + 15.4 - Math.abs(arms[1]) * 0.8, 1, { bias: -1.2, pauldron: false });
+      leg(cx - 0.3, 0, legs[1], { bias: -1 });
+      cloakBack();
+      scabbard(cx - 2.2, hip - 1.4, cx - 6.5, hip + 8.5);
+      torso();
+      leg(cx + 0.3, 0, legs[0]);
+      neck();
+      if (!bare) mantle(); else collar();
+      head();
       if (atk) {
-        const hx = shX + Math.cos(atk.angle) * B.armLen * atk.reach, hy = shY + Math.sin(atk.angle) * B.armLen * atk.reach;
-        arm(shX, shY, hx, hy);
-        sword(S, hx, hy, atk.angle, wlen, R);
+        const [hx, hy] = hand(shX, shY, atk);
+        arm(shX, shY, hx, hy, -1);
+        sword(hx, hy, atk.angle, wlen);
       } else {
-        const hx = shX + 2 + sw * 4, hy = sh + B.armLen + 1;
-        sword(S, hx, hy, 65 * DEG, wlen - 2, R);
-        arm(shX, shY, hx, hy);
+        const hx = shX + 1.4 + arms[0] * 4, hy = shY + 13.6 - Math.abs(arms[0]) * 0.8;
+        sword(hx, hy, (62 + arms[0] * 6) * DEG, wlen - 1);
+        arm(shX, shY, hx, hy, -1);
       }
-      if (bare) shoulders('side');
     }
 
     S.outline({ factor: def.outline == null ? 0.3 : def.outline });
     return S.toCanvas();
   }
 
-  /** Posen pro Animation. Winkel in Bildschirmkoordinaten (0° = rechts, 90° = unten). */
+  /**
+   * Posen pro Animation. Winkel in Bildschirmkoordinaten (0° = rechts, 90° = unten).
+   * legs[i] = { fwd (−1…1 Schritt), lift (0…1 Fuß gehoben) }, arms[i] = Schwung.
+   * sway/flare/hairLag folgen der Bewegung mit Verzögerung (Umhang, Kapuze, Haar).
+   */
   const POSES = {
-    idle: () => [{ bob: 0, phase: 0 }, { bob: 0, headBob: 1, phase: 0.6 }],
-    walk: () => [
-      { stride: 1, swing: -1, bob: 0, phase: 0 },
-      { stride: 0, swing: 0, bob: -1, phase: 1 },
-      { stride: -1, swing: 1, bob: 0, phase: 2 },
-      { stride: 0, swing: 0, bob: -1, phase: 3 },
-    ],
+    idle: () => [0, 1, 2, 3].map((i) => {
+      const b = Math.sin((i / 4) * Math.PI * 2);
+      return { breathe: (b + 1) / 2, sway: Math.sin((i / 4) * Math.PI * 2 - 1.2) * 0.5, phase: i * 0.4, arms: [b * 0.15, -b * 0.15], hairLag: b * 0.3 };
+    }),
+    walk: () => [0, 1, 2, 3, 4, 5].map((i) => {
+      const th = (i / 6) * Math.PI * 2, s = Math.sin(th), c = Math.cos(th);
+      return {
+        legs: [{ fwd: s, lift: Math.max(0, c) * 0.9 }, { fwd: -s, lift: Math.max(0, -c) * 0.9 }],
+        arms: [-s, s],
+        bob: -(1 - Math.abs(s)) * 0.9 + 0.3,
+        sway: Math.sin(th - 1.3) * 0.9, flare: 0.6 + 0.4 * Math.abs(Math.sin(th - 1)), hairLag: Math.sin(th - 1.3),
+        phase: i * 1.05,
+      };
+    }),
     attack: (dir) => {
       const arcs = {
-        down: [160, 95, 25],
-        up: [-15, -90, -165],
-        side: [-80, -10, 60],
+        down: [[210, 0.75, true], [165, 0.95, false], [95, 1, false], [30, 0.95, false], [55, 0.8, false]],
+        up: [[25, 0.75, false, false], [-20, 0.95, false, false], [-90, 1, false, true], [-160, 0.95, false, true], [-140, 0.8, false, true]],
+        side: [[-125, 0.75], [-80, 0.95], [-10, 1], [55, 0.95], [40, 0.8]],
       }[dir];
-      return arcs.map((a, i) => ({ attack: { angle: a * DEG, reach: i === 1 ? 1 : 0.85 }, lean: dir === 'side' ? (i - 0.5) : 0, bob: i === 1 ? 1 : 0, phase: i }));
+      const lean = { side: [-1, -0.4, 1.2, 1.4, 0.6], down: [0, 0, 0, 0, 0], up: [0, 0, 0, 0, 0] }[dir];
+      return arcs.map(([a, reach, behind, front], i) => ({
+        attack: { angle: a * DEG, reach, behind, front },
+        lean: lean[i], bob: i === 2 || i === 3 ? 0.8 : 0, breathe: i === 0 ? 1 : 0,
+        legs: [{ fwd: i >= 2 ? 0.5 : -0.2 }, { fwd: i >= 2 ? -0.3 : 0.2 }],
+        arms: [0, i >= 2 ? 0.6 : -0.3], sway: [0.2, -0.3, -0.9, -0.6, -0.2][i], flare: i >= 2 ? 0.8 : 0.3, phase: i,
+        hairLag: [0.3, 0, -0.8, -0.6, -0.2][i],
+      }));
     },
-    hurt: (dir) => [{ lean: dir === 'side' ? -2 : 0, bob: -1, swing: 1, stride: 0.4, headBob: -1, phase: 2 }],
+    hurt: (dir) => [
+      { lean: dir === 'side' ? -2 : 0, bob: 0.8, headBob: -0.8, arms: [0.9, -0.9], legs: [{ fwd: -0.4 }, { fwd: 0.3 }], sway: 1, flare: 0.8, phase: 2, hairLag: 1 },
+      { lean: dir === 'side' ? -1 : 0, bob: 0.4, headBob: 0.3, arms: [0.4, -0.3], legs: [{ fwd: -0.2 }, { fwd: 0.1 }], sway: 0.4, flare: 0.4, phase: 2.6, hairLag: 0.4 },
+    ],
   };
 
   const templates = {
@@ -430,6 +605,7 @@
       return t(def);
     },
     drawSword,
+    ik,
   };
 
   Eboria.Shared.CharacterRig = CharacterRig;

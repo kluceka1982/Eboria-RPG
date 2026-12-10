@@ -15,11 +15,18 @@
   const { C, SpriteEngine, Sprites, Lighting, RoomRenderer } = Eboria.Shared;
   const LAYER_CACHE_MAX = 6; // große Räume erzeugen große Canvases
 
+  /** Anteil (0–1) innerhalb eines Zyklus der Länge `period` Sekunden. */
+  const cyc = (t, period) => ((t / period) % 1 + 1) % 1;
+
+  /** [Animation, Fortschritt 0–1]: Frames werden anteilig gewählt, egal wie viele es sind. */
   function playerAnim(p) {
-    if (p.attack) return ['attack', { startup: 0, active: 1, recovery: 2 }[p.attack.phase]];
-    if (p.knockT > 0) return ['hurt', 0];
-    if (p.moving) return ['walk', Math.floor(p.animT * 8)];
-    return ['idle', Math.floor(p.animT * 1.6)];
+    if (p.attack) {
+      const d = p.attack.def, total = d.startup + d.active + d.recovery;
+      return ['attack', Math.min(0.999, p.attack.t / total)];
+    }
+    if (p.knockT > 0) return ['hurt', cyc(p.animT, 0.24)];
+    if (p.moving) return ['walk', cyc(p.animT, 0.5)];
+    return ['idle', cyc(p.animT, 2.4)];
   }
 
   /** Nach Y sortierte Zeichenliste (Format: RoomRenderer), nur was im Bild ist. */
@@ -38,8 +45,8 @@
       const s = Sprites.shadow(w);
       out.push(RoomRenderer.shadowItem(w, a.x, a.y, a.x - s.width / 2, a.y - s.height / 2 - 1));
     };
-    const actor = (a, anim, frame, extra) => {
-      const fr = SpriteEngine.actorFrame(a.sheet, anim, a.facing, frame);
+    const actor = (a, anim, progress, extra) => {
+      const fr = SpriteEngine.actorFrame(a.sheet, anim, a.facing, 0, progress);
       if (fr) out.push(Object.assign({ kind: 'sprite', canvas: fr.canvas, src: fr.src, flip: fr.flip, px: a.x - fr.ox, py: a.y - fr.oy, x: a.x, y: a.y, flash: a.flash > 0, light: !!(a.type && a.type.light), ref: a }, extra));
     };
 
@@ -54,17 +61,18 @@
         shadow(a, a.type.shadow || 24);
         // Kreaturen haben 'move', Rig-Figuren 'walk_*'
         const anim = a.knockT > 0 ? 'hurt' : (a.sheet && a.sheet.has('move') ? 'move' : 'walk');
-        const fps = a.type.sprite && a.type.sprite.body === 'wisp' ? 6 : 9;
-        actor(a, anim, Math.floor(a.animT * fps), { enemy: true });
+        // Zyklusdauer: Schweben langsamer als Laufen
+        const period = anim === 'hurt' ? 0.24 : a.type.sprite && a.type.sprite.body === 'wisp' ? 0.8 : 0.5;
+        actor(a, anim, cyc(a.animT, period), { enemy: true });
       } else if (kind === 'npc') {
         shadow(a, a.type.shadow || 22);
-        actor(a, a.moving ? 'walk' : 'idle', Math.floor(a.animT * (a.moving ? 7 : 1.4)));
+        actor(a, a.moving ? 'walk' : 'idle', cyc(a.animT, a.moving ? 0.6 : 2.8));
       } else {
         shadow(a, 22);
-        const [anim, frame] = playerAnim(a);
+        const [anim, progress] = playerAnim(a);
         // Blinken während Unverwundbarkeit
         const blink = a.invuln > 0 && a.knockT <= 0 && Math.floor(a.invuln * 16) % 2 === 0;
-        actor(a, anim, frame, { player: true, alpha: blink ? 0.35 : null });
+        actor(a, anim, progress, { player: true, alpha: blink ? 0.35 : null });
         if (a.attack && a.attack.phase !== 'startup') {
           const frames = SpriteEngine.get('fx:slash_' + a.facing);
           const fi = a.attack.phase === 'active' ? (a.attack.t - a.attack.def.startup < a.attack.def.active / 2 ? 0 : 1) : 2;

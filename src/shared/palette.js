@@ -101,7 +101,7 @@
     return h + Math.max(-amt, Math.min(amt, d));
   }
 
-  const COOL = 250, WARM = 42; // Schattenziel (blauviolett), Lichtziel (ocker)
+  const COOL = 250, WARM = 36; // Schattenziel (blauviolett), Lichtziel (warmes Ocker)
 
   /** Rampe im Remake-Stil: kühle, satte Tiefen, warme Lichter, ruhigere Mitten. */
   function remaster(name, ramp) {
@@ -118,12 +118,12 @@
         l *= 1 - 0.14 * k;
       } else {
         const k = (t - 0.5) * 2; // 1 = hellste Stufe
-        h = toward(h, WARM, (mat === 'metal' ? 8 : 14) * k);
+        h = toward(h, WARM, (mat === 'metal' ? 6 : 9) * k);
         s = Math.min(1, s + 0.04 * k);
         l = Math.min(0.92, l * (1 + 0.04 * k));
       }
       // Mitten leicht entsättigen (Dark Fantasy), Haut und Glas behalten Farbe
-      if (mat !== 'skin' && mat !== 'glass') s *= 1 - 0.12 * (1 - Math.abs(t - 0.5) * 2);
+      if (mat !== 'skin' && mat !== 'glass') s *= 1 - 0.08 * (1 - Math.abs(t - 0.5) * 2);
       const [R, G, B] = hslToRgb(h, s, l);
       return [R, G, B, a];
     });

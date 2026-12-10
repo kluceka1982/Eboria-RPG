@@ -131,8 +131,10 @@
      * Passenden Frame für eine Figur wählen.
      * Gesucht wird `${anim}_${richtung}`, dann `${anim}`, dann Idle/Move.
      * Seitenansichten sind nach rechts gezeichnet und werden für links gespiegelt.
+     * progress (0–1, optional) wählt den Frame anteilig – unabhängig davon, wie
+     * viele Frames die Animation hat (z. B. eigene PNGs mit weniger Frames).
      */
-    actorFrame(sheet, anim, facing, frameIndex) {
+    actorFrame(sheet, anim, facing, frameIndex, progress) {
       if (!sheet) return null;
       const dir = facing === 'left' || facing === 'right' ? 'side' : facing;
       const candidates = [
@@ -145,7 +147,8 @@
       ];
       for (const [name, flip] of candidates) {
         if (sheet.has(name)) {
-          const c = sheet.frame(name, frameIndex);
+          const n = sheet.frames(name).length;
+          const c = sheet.frame(name, progress == null ? frameIndex : Math.min(n - 1, Math.floor(progress * n)));
           return { canvas: flip ? SpriteEngine.flip(c) : c, src: c, flip, ox: flip ? sheet.frameW - sheet.ox : sheet.ox, oy: sheet.oy, count: sheet.frames(name).length };
         }
       }
