@@ -7,7 +7,10 @@
  *   PixelPainter.withDensity(2, () => CharacterRig.build(def))
  *
  * Innerhalb von withDensity liefert `new Surface(w, h)` eine SurfaceHD. Die
- * normale Surface bleibt unverändert. Wo ein Generator einzelne Pixel setzt
+ * normale Surface bleibt unverändert. Schattierung, Innenlinien und Outline
+ * teilen sich beide (pixel-painter.js). In HD werden gebrochene Rampenstufen nur
+ * in einem schmalen Band geditert, sonst auf ganze Stufen gerundet: klare
+ * Pixel-Cluster statt weicher Kunststoffverläufe. Wo ein Generator einzelne Pixel setzt
  * (Augen, Nieten, Maserung), fragt er `S.hd` ab und zeichnet feiner.
  */
 (function () {
@@ -15,8 +18,7 @@
 
   const { Palette, Util } = Eboria.Shared;
   const PP = Eboria.Shared.PixelPainter;
-  const { valueNoise, LIGHT: L } = PP;
-  const LXY = Math.hypot(L[0], L[1]);
+  const { valueNoise, shadeValue, quantize, applyContour, applyOutline } = PP;
   const D = 2;
 
   /* ---------- feine Rampen: jede Stufe in Achtel geteilt ---------- */
@@ -94,31 +96,34 @@
     bog: (u, v) => { const k = valueNoise(u * 0.28, v * 0.28, 33); return (k > 0.7 ? 0.8 : k < 0.28 ? -0.7 : 0) + N(u * 0.7, v * 0.7, 34) * 0.7; },
     bone: (u, v) => N(u * 0.4, v * 0.4, 35) * 0.6,
     roofRed: (u, v) => N(u * 0.35, v * 0.35, 36) * 0.8, slate: (u, v) => N(u * 0.25, v * 0.6, 37) * 0.8,
+    rust: (u, v) => { const k = valueNoise(u * 0.3, v * 0.3, 38); return (k > 0.66 ? -1 : k < 0.3 ? 0.6 : 0) + N(u * 0.9, v * 0.9, 39) * 0.5; },
+    steelDark: (u, v) => N(u * 0.6, v * 0.16, 56) * 0.5,
+    // explizite Strukturen über o.tex: 'chain' | 'plate' | 'weave' | 'chipped' | 'scales'
+    chain: (u, v) => { const r = ((v >> 1) & 1) * 1, x = (u + r) & 3, y = v & 1; return x === 3 ? -1.4 : (x === 1 && y === 0 ? 0.9 : 0) - y * 0.4; },
+    plate: (u, v) => (valueNoise(u * 0.9 + v * 0.35, v * 0.08, 57) > 0.83 ? 0.9 : 0) + (valueNoise(u * 0.08, v * 0.9 - u * 0.3, 58) > 0.86 ? -0.9 : 0),
+    weave: (u, v) => (((u >> 1) + (v >> 1)) & 1 ? 0.35 : -0.35) + N(u * 0.15, v * 0.15, 59) * 0.8,
+    chipped: (u, v) => { const k = valueNoise(u * 0.35, v * 0.35, 43); return (k > 0.74 ? -1.2 : k > 0.68 ? 0.8 : 0) + N(u * 0.5, v * 0.5, 44) * 0.6; },
+    scales: (u, v) => { const r = (Math.floor(v / 3) & 1) * 2, x = ((u + r) % 4 + 4) % 4, y = ((v % 3) + 3) % 3; return y === 2 ? -1.1 : x === 0 ? -0.8 : y === 0 ? 0.7 : 0; },
   };
   /** Struktur einer Füllung oder null (flächige/halbtransparente Füllungen bleiben glatt). */
   function texFor(name, o) {
-    if (o.tex === false || o.alpha != null || typeof name !== 'string') return null;
-    if (o.index != null && !o.tex) return null;
-    return TEX[name] || null;
+    if (o.tex === false || o.alpha != null) return null;
+    const amp = o.texAmp == null ? 0.7 : o.texAmp;
+    let fn = typeof o.tex === 'string' ? TEX[o.tex] : null;
+    if (!fn) {
+      if (typeof name !== 'string' || (o.index != null && !o.tex)) return null;
+      fn = TEX[name];
+    }
+    return fn ? (u, v) => fn(u, v) * amp : null;
   }
 
-  /** Normalenvektor → Rampenposition in halben Stufen (vgl. Surface.shadeIndex). */
-  function shade(nx, ny, nz, n, o) {
-    const lit = nx * L[0] + ny * L[1] + nz * L[2];
-    const contrast = o.contrast == null ? 1 : o.contrast;
-    let idx = Math.floor((0.5 + 0.58 * lit * contrast) * n * 2) / 2 - 0.25;
-    if (o.rim !== false) {
-      const edge = Math.hypot(nx, ny);
-      const away = -(nx * L[0] + ny * L[1]) / LXY;
-      if (edge > 0.86 && away > 0.5) idx += 0.9;
-    }
-    if (o.spec !== false) {
-      if (lit > 0.95) idx = n - 1;
-      else if (lit > 0.915) idx = Math.max(idx, n - 1.5);
-    }
-    idx += o.bias || 0;
-    const lo = o.min == null ? 0 : o.min, hi = o.max == null ? n - 1 : o.max;
-    return idx < lo ? lo : idx > hi ? hi : idx;
+  /** Normalenvektor → gebrochene Rampenposition (gemeinsam mit der 1×-Surface). */
+  const shade = (nx, ny, nz, n, o, name) => shadeValue(nx, ny, nz, n, o, name);
+
+  function polyArea(pts) {
+    let a = 0;
+    for (let k = 0, m = pts.length; k < m; k++) { const [x0, y0] = pts[k], [x1, y1] = pts[(k + 1) % m]; a += x0 * y1 - x1 * y0; }
+    return Math.abs(a) / 2;
   }
 
   class SurfaceHD {
@@ -128,6 +133,24 @@
       this.hd = true; this.d = D;
       this.pw = this.w * D; this.ph = this.h * D;
       this.data = new Uint8ClampedArray(this.pw * this.ph * 4);
+      this._mask = null;
+      this._dither = true;
+    }
+
+    _begin(o, big) {
+      this._dither = o.dither == null ? !!big : !!o.dither;
+      if (!o.contour) return null;
+      const n = this.pw * this.ph, before = new Uint8Array(n);
+      for (let i = 0; i < n; i++) before[i] = this.data[i * 4 + 3];
+      this._mask = new Uint8Array(n);
+      return before;
+    }
+    _end(before, ramp, o) {
+      this._dither = true;
+      if (!before) return;
+      const mask = this._mask;
+      this._mask = null;
+      applyContour(this, mask, before, ramp, o);
     }
 
     /* ---------- echte Pixel ---------- */
@@ -152,7 +175,8 @@
     _put(X, Y, ramp, idx, o) {
       if (o.onlyOpaque && !this._a(X, Y)) return;
       if (o.onlyEmpty && this._a(X, Y)) return;
-      this._px(X, Y, rampColor(ramp, idx), o.alpha);
+      if (this._mask && X >= 0 && Y >= 0 && X < this.pw && Y < this.ph) this._mask[Y * this.pw + X] = 1;
+      this._px(X, Y, o.smooth ? rampColor(ramp, idx) : ramp[quantize(idx, X, Y, ramp.length, this._dither)], o.alpha);
     }
 
     _shiftPx(X, Y, ramp, delta) {
@@ -164,8 +188,7 @@
         const c = f[k], dd = Math.abs(c[0] - d[i]) + Math.abs(c[1] - d[i + 1]) + Math.abs(c[2] - d[i + 2]);
         if (dd < bd) { bd = dd; best = k; }
       }
-      const k = Math.round(best + delta * SUB);
-      this._px(X, Y, f[k < 0 ? 0 : k >= f.length ? f.length - 1 : k]);
+      this._px(X, Y, ramp[quantize(best / SUB + delta, X, Y, ramp.length, true)]);
     }
 
     /* ---------- Einzelpixel in gewohnten Koordinaten (2×2 Block) ---------- */
@@ -227,17 +250,19 @@
     fillEllipse(cx, cy, rx, ry, rampName, o) {
       o = o || {};
       const ramp = Palette.ramp(rampName), n = ramp.length;
+      const before = this._begin(o, rx * ry > 14);
       rx = Math.max(0.5, rx) * D; ry = Math.max(0.5, ry) * D; cx *= D; cy *= D;
       const tex = rx > 3 ? texFor(rampName, o) : null, rcx = Math.round(cx), rcy = Math.round(cy), sd = o.texSeed || 0;
       for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
         for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
           const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, d = dx * dx + dy * dy;
           if (d > 1) continue;
-          let idx = o.index != null ? o.index : shade(dx, dy, Math.sqrt(1 - d), n, o);
+          let idx = o.index != null ? o.index : shade(dx, dy, Math.sqrt(1 - d), n, o, rampName);
           if (tex) idx = Math.max(o.min || 0, Math.min(o.max == null ? n - 1 : o.max, idx + tex(x - rcx + sd, y - rcy + sd)));
           this._put(x, y, ramp, idx, o);
         }
       }
+      this._end(before, ramp, o);
       return this;
     }
 
@@ -245,8 +270,9 @@
       o = o || {};
       if (r1 == null) r1 = r0;
       const ramp = Palette.ramp(rampName), n = ramp.length;
+      const before = this._begin(o, Math.max(r0, r1) > 2.6);
       x0 *= D; y0 *= D; x1 *= D; y1 *= D; r0 *= D; r1 *= D;
-      const rmax = Math.max(r0, r1) + 1;
+      const rmax = Math.max(r0, r1) + 1 + (o.bulge ? Math.abs(o.bulge) * D : 0);
       const minX = Math.floor(Math.min(x0, x1) - rmax), maxX = Math.ceil(Math.max(x0, x1) + rmax);
       const minY = Math.floor(Math.min(y0, y1) - rmax), maxY = Math.ceil(Math.max(y0, y1) + rmax);
       const vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy || 1e-6, len = Math.sqrt(len2);
@@ -256,21 +282,23 @@
           const px = x + 0.5, py = y + 0.5;
           let t = ((px - x0) * vx + (py - y0) * vy) / len2;
           t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const r = Math.max(0.9, r0 + (r1 - r0) * t) + 0.2;
+          const r = Math.max(0.9, r0 + (r1 - r0) * t + (o.bulge ? o.bulge * D * Math.sin(Math.PI * t) : 0)) + 0.2;
           const ddx = px - (x0 + vx * t), ddy = py - (y0 + vy * t);
           if (Math.hypot(ddx, ddy) > r) continue;
           const nx = ddx / r, ny = ddy / r, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-          let idx = o.index != null ? o.index : shade(nx, ny, nz, n, o);
+          let idx = o.index != null ? o.index : shade(nx, ny, nz, n, o, rampName);
           if (tex) idx = Math.max(0, Math.min(n - 1, idx + tex(Math.round(((px - x0) * -vy + (py - y0) * vx) / len), Math.round(t * len))));
           this._put(x, y, ramp, idx, o);
         }
       }
+      this._end(before, ramp, o);
       return this;
     }
 
     fillRect(x, y, w, h, rampName, o) {
       o = o || {};
       const ramp = Palette.ramp(rampName), n = ramp.length;
+      const before = this._begin(o, w * h > 30 && o.shade !== 'bevel');
       const mode = o.shade || (o.index != null ? 'flat' : 'cylV');
       const base = o.index != null ? o.index : Math.floor(n / 2);
       const X = Math.round(x * D), Y = Math.round(y * D), W = Math.round(w * D), H = Math.round(h * D);
@@ -283,7 +311,7 @@
           if (mode === 'cylV' || mode === 'cylH') {
             const nn = (mode === 'cylV' ? (i + 0.5) / W : (j + 0.5) / H) * 2 - 1;
             const nz = Math.sqrt(Math.max(0, 1 - nn * nn));
-            idx = mode === 'cylV' ? shade(nn, 0, nz, n, o) : shade(0, nn, nz, n, o);
+            idx = mode === 'cylV' ? shade(nn, 0, nz, n, o, rampName) : shade(0, nn, nz, n, o, rampName);
           } else if (mode === 'bevel') {
             // zweistufige Fase: außen voll, innen halb
             const bw = (o.bevel || 1) * D;
@@ -302,12 +330,14 @@
           this._put(X + i, Y + j, ramp, Math.max(0, Math.min(n - 1, idx)), o);
         }
       }
+      this._end(before, ramp, o);
       return this;
     }
 
     fillPoly(pts, rampName, o) {
       o = o || {};
       const ramp = Palette.ramp(rampName), n = ramp.length;
+      const before = this._begin(o, pts.length > 2 && polyArea(pts) > 30);
       pts = pts.map(([x, y]) => [x * D, y * D]);
       let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
       for (const [px, py] of pts) { minX = Math.min(minX, px); maxX = Math.max(maxX, px); minY = Math.min(minY, py); maxY = Math.max(maxY, py); }
@@ -328,13 +358,38 @@
               const nx = ((x + 0.5 - minX) / bw) * 2 - 1;
               const ny = (((sy - minY) / bh) * 2 - 1) * (o.vertical == null ? 0.6 : o.vertical);
               const nz = Math.sqrt(Math.max(0, 1 - nx * nx * 0.7 - ny * ny));
-              idx = shade(nx * 0.85, ny, nz, n, o);
+              idx = shade(nx * 0.85, ny, nz, n, o, rampName);
             }
             if (tex) idx += tex(x - tx, y - ty);
             this._put(x, y, ramp, Math.max(0, Math.min(n - 1, idx)), o);
           }
         }
       }
+      this._end(before, ramp, o);
+      return this;
+    }
+
+    /**
+     * Freie Form: fn(x, y) bekommt Pixelmitten in gewohnten Einheiten und liefert
+     * null (leer), eine Rampenposition (Zahl) oder eine Normale [nx, ny, nz].
+     * Grundlage für behauene Steine, Blätter, Panzerplatten (pixel-motifs.js).
+     */
+    fillFn(x0, y0, x1, y1, fn, rampName, o) {
+      o = o || {};
+      const ramp = Palette.ramp(rampName), n = ramp.length;
+      const before = this._begin(o, (x1 - x0) * (y1 - y0) > 30);
+      const d = D;
+      for (let Y = Math.floor(y0 * d); Y < Math.ceil(y1 * d); Y++) {
+        for (let X = Math.floor(x0 * d); X < Math.ceil(x1 * d); X++) {
+          const r = fn((X + 0.5) / d, (Y + 0.5) / d);
+          if (r == null) continue;
+          let idx = typeof r === 'number' ? r : shade(r[0], r[1], r[2], n, o, rampName);
+          if (typeof r === 'number') idx += o.bias || 0;
+          idx = Math.max(0, Math.min(n - 1, idx));
+          this._put(X, Y, ramp, idx, o);
+        }
+      }
+      this._end(before, ramp, o);
       return this;
     }
 
@@ -369,7 +424,7 @@
           const s = valueNoise(u / scale, v / scale, seed, per(scale)) * 0.62 +
                     valueNoise(u / (scale / 2), v / (scale / 2), seed + 17, per(scale / 2)) * 0.26 +
                     valueNoise(u / (scale / 8), v / (scale / 8), seed + 41, per(scale / 8)) * 0.12;
-          let idx = base + Math.round(((s - 0.5) * 2 * spread + (rnd() - 0.5) * (o.grain || 0.6)) * 2) / 2;
+          let idx = base + Math.round((s - 0.5) * 2 * spread + (rnd() - 0.5) * (o.grain || 0.6));
           idx = Math.max(o.min || 0, Math.min(o.max == null ? n - 1 : o.max, idx));
           this._put(X0 + i, Y0 + j, ramp, idx, o);
         }
@@ -396,27 +451,8 @@
       return this;
     }
 
-    outline(o) {
-      o = o || {};
-      const f = o.factor == null ? 0.32 : o.factor;
-      const src = new Uint8ClampedArray(this.data), w = this.pw, h = this.ph;
-      const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : src[(y * w + x) * 4 + 3]);
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          if (at(x, y) >= 128) continue;
-          let nb = -1;
-          if (at(x, y + 1) >= 128) nb = ((y + 1) * w + x) * 4;
-          else if (at(x, y - 1) >= 128) nb = ((y - 1) * w + x) * 4;
-          else if (at(x - 1, y) >= 128) nb = (y * w + x - 1) * 4;
-          else if (at(x + 1, y) >= 128) nb = (y * w + x + 1) * 4;
-          if (nb < 0) continue;
-          const i = (y * w + x) * 4;
-          const c = o.color || [src[nb] * f, src[nb + 1] * f, src[nb + 2] * f];
-          this.data[i] = c[0]; this.data[i + 1] = c[1]; this.data[i + 2] = c[2]; this.data[i + 3] = 255;
-        }
-      }
-      return this;
-    }
+    /** Selektive Outline (siehe PixelPainter.applyOutline). */
+    outline(o) { applyOutline(this, o); return this; }
 
     /* ---------- Kopieren ---------- */
 

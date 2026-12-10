@@ -1,8 +1,14 @@
 /*
- * Materialrampen im Stil der 32-Bit-Ära: pro Material 5–8 Stufen von
- * dunkel nach hell. Alle generierten Grafiken (Figuren, Tiles, Effekte)
- * verwenden ausschließlich diese Rampen – so wirkt alles wie aus einem Guss.
- * Neue Materialien einfach hier ergänzen.
+ * Materialrampen: pro Material 5–8 Stufen von dunkel nach hell. Alle
+ * generierten Grafiken (Figuren, Tiles, Effekte) verwenden ausschließlich diese
+ * Rampen, so wirkt alles wie aus einem Guss.
+ *
+ * Stil „modernes 16-Bit-Remake, Dark Fantasy“: Beim Laden bekommt jede Rampe
+ * einen Hue-Shift (siehe `remaster`). Tiefen kippen ins Kühle, Violett-Blaue und
+ * werden satter, Lichter kippen ins Warme, Mitten werden leicht entsättigt.
+ * Leuchtende Rampen (Glut, Runen, Kerzen) bleiben, wie sie sind.
+ *
+ * Neue Materialien einfach in HEX ergänzen und in MATERIAL einordnen.
  */
 (function () {
   'use strict';
@@ -16,10 +22,10 @@
     bark:        ['#0e0a09', '#1a1311', '#271d18', '#362920', '#47372b', '#5b4838', '#725d49'],
     water:       ['#04070b', '#081018', '#0c1924', '#122433', '#183243', '#224556', '#3b6472'],
     cloak:       ['#0b1115', '#121d24', '#1a2a33', '#233843', '#2e4854', '#3c5c69', '#517682'],
-    clothDark:   ['#0f0d12', '#19151d', '#241e29', '#312937', '#403646'],
+    clothDark:   ['#0f0d12', '#19151d', '#241e29', '#312937', '#403646', '#52465a'],
     clothRed:    ['#1a0709', '#300d11', '#4a1418', '#661c20', '#83272a', '#a33a38'],
     leather:     ['#170f0a', '#261a11', '#372518', '#4a3221', '#5f422c', '#77553a', '#916b4a'],
-    leatherDark: ['#0e0907', '#18110d', '#241a14', '#32241b', '#413024'],
+    leatherDark: ['#0e0907', '#18110d', '#241a14', '#32241b', '#413024', '#54402f'],
     skin:        ['#24130f', '#422519', '#603726', '#7f4b37', '#9b624a', '#b77e63', '#d09f82'],
     iron:        ['#0f1116', '#1b1e26', '#2a2f38', '#3e444d', '#565d66', '#737a83', '#9aa0a6', '#c9cdd0'],
     gold:        ['#241806', '#412c0c', '#644412', '#895f19', '#ae7f25', '#cfa23e', '#ebcb7f'],
@@ -42,10 +48,86 @@
     slate:       ['#0d1016', '#161b24', '#212834', '#2d3645', '#3b4557', '#4d586b', '#646f82'],
     plaster:     ['#2b2620', '#4a4237', '#6b6152', '#8a7f6c', '#a69b86', '#bfb49d', '#d6ccb4'],
     linen:       ['#221d16', '#3b3328', '#574c3c', '#746652', '#90826b', '#ab9e86'],
-    hairBrown:   ['#120a06', '#21130b', '#331e11', '#472a18', '#5c3820', '#73492b'],
+    hairBrown:   ['#120a06', '#21130b', '#331e11', '#472a18', '#5c3820', '#73492b', '#8c5e3a'],
     hairGrey:    ['#1c1b1d', '#333134', '#4c494c', '#676366', '#848083', '#a3a0a1', '#c4c1c0'],
     flower:      ['#2a0b1c', '#4f1433', '#7c2448', '#a8405c', '#cf6a6e', '#eaa08a'],
+    // Dark-Fantasy-Ergänzungen
+    rust:        ['#140806', '#2a120b', '#43200f', '#5e3014', '#7a421b', '#965a26', '#b07a3c'],
+    steelDark:   ['#08090c', '#101218', '#1a1d25', '#262a34', '#353a46', '#4a505d', '#6a717d', '#9ea4ab'],
+    skinPale:    ['#1d1418', '#352429', '#523a3d', '#715352', '#8f6d67', '#ad8b80', '#c9ab9b'],
+    hairBlack:   ['#07070a', '#0e0e13', '#17161d', '#221f28', '#2e2a35', '#3f3a47', '#57505e'],
+    bloodDry:    ['#100406', '#22070b', '#370c10', '#4e1215', '#66191a', '#7e2522'],
+    candle:      ['#3a1a06', '#7a3a0c', '#c06a14', '#f0a030', '#ffd068', '#fff0b8'],
+    soot:        ['#060607', '#0c0c0e', '#141416', '#1e1d20', '#29272b', '#363337'],
   };
+
+  /** Materialklasse je Rampe: bestimmt Glanz, Reflexlicht und Struktur. */
+  const MATERIAL = {
+    metal: ['iron', 'gold', 'bronze', 'steelDark'],
+    glass: ['glass', 'water'],
+    glow: ['ember', 'rune', 'candle'],
+    glossy: ['chitin', 'blood', 'ichor'],
+    skin: ['skin', 'skinPale'],
+    hair: ['hairBlond', 'hairBrown', 'hairGrey', 'hairBlack'],
+    cloth: ['cloak', 'clothDark', 'clothRed', 'linen', 'ash', 'leather', 'leatherDark', 'soot'],
+    stone: ['stone', 'dungeon', 'slate', 'plaster', 'bone'],
+  };
+  const MAT_OF = {};
+  for (const [m, list] of Object.entries(MATERIAL)) for (const n of list) MAT_OF[n] = m;
+
+  /* ---------- Hue-Shift ---------- */
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    if (mx === mn) return [0, 0, l];
+    const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    let h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, s, l];
+  }
+  function hslToRgb(h, s, l) {
+    h = ((h % 360) + 360) % 360 / 360;
+    if (!s) { const v = Math.round(l * 255); return [v, v, v]; }
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    const f = (t) => {
+      t = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+      return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p;
+    };
+    return [Math.round(f(h + 1 / 3) * 255), Math.round(f(h) * 255), Math.round(f(h - 1 / 3) * 255)];
+  }
+  /** Farbton h um höchstens `amt` Grad in Richtung `target` drehen (kürzester Weg). */
+  function toward(h, target, amt) {
+    let d = ((target - h + 540) % 360) - 180;
+    return h + Math.max(-amt, Math.min(amt, d));
+  }
+
+  const COOL = 250, WARM = 42; // Schattenziel (blauviolett), Lichtziel (ocker)
+
+  /** Rampe im Remake-Stil: kühle, satte Tiefen, warme Lichter, ruhigere Mitten. */
+  function remaster(name, ramp) {
+    const mat = MAT_OF[name];
+    if (mat === 'glow') return ramp;
+    const n = ramp.length;
+    return ramp.map(([r, g, b, a], i) => {
+      const t = n > 1 ? i / (n - 1) : 0.5;
+      let [h, s, l] = rgbToHsl(r, g, b);
+      if (t < 0.5) {
+        const k = (0.5 - t) * 2; // 1 = tiefste Stufe
+        h = toward(h, COOL, 28 * k);
+        s = Math.min(1, s + 0.12 * k + (s < 0.12 ? 0.08 * k : 0));
+        l *= 1 - 0.14 * k;
+      } else {
+        const k = (t - 0.5) * 2; // 1 = hellste Stufe
+        h = toward(h, WARM, (mat === 'metal' ? 8 : 14) * k);
+        s = Math.min(1, s + 0.04 * k);
+        l = Math.min(0.92, l * (1 + 0.04 * k));
+      }
+      // Mitten leicht entsättigen (Dark Fantasy), Haut und Glas behalten Farbe
+      if (mat !== 'skin' && mat !== 'glass') s *= 1 - 0.12 * (1 - Math.abs(t - 0.5) * 2);
+      const [R, G, B] = hslToRgb(h, s, l);
+      return [R, G, B, a];
+    });
+  }
 
   function hexToRgba(hex) {
     const v = parseInt(hex.slice(1), 16);
@@ -53,7 +135,7 @@
   }
 
   const RAMPS = {};
-  for (const name of Object.keys(HEX)) RAMPS[name] = HEX[name].map(hexToRgba);
+  for (const name of Object.keys(HEX)) RAMPS[name] = remaster(name, HEX[name].map(hexToRgba));
 
   const Palette = {
     names: Object.keys(HEX),
@@ -62,6 +144,11 @@
     ramp(name) {
       if (Array.isArray(name)) return name; // bereits eine Rampe
       return RAMPS[name] || RAMPS.stone;
+    },
+
+    /** Materialklasse: metal | glass | glow | glossy | skin | hair | cloth | stone | organic */
+    material(name) {
+      return (typeof name === 'string' && MAT_OF[name]) || 'organic';
     },
 
     /** Einzelne Stufe einer Rampe (Index wird begrenzt). */
@@ -82,12 +169,20 @@
       return [Math.round(c[0] * f), Math.round(c[1] * f), Math.round(c[2] * f), 255];
     },
 
-    /** Neue Rampe registrieren (z. B. aus eigenen Daten). */
-    register(name, hexList) {
+    /** Farbe abdunkeln und dabei ins Kühle kippen (Schatten, Kontaktschatten). */
+    shadowOf(c, f) {
+      return [Math.round(c[0] * f * 0.86), Math.round(c[1] * f * 0.9), Math.min(255, Math.round(c[2] * f * 1.08 + 6 * f)), 255];
+    },
+
+    /** Neue Rampe registrieren (z. B. aus eigenen Daten). raw = ohne Hue-Shift. */
+    register(name, hexList, raw) {
       HEX[name] = hexList.slice();
-      RAMPS[name] = hexList.map(hexToRgba);
+      const r = hexList.map(hexToRgba);
+      RAMPS[name] = raw ? r : remaster(name, r);
       if (!Palette.names.includes(name)) Palette.names.push(name);
     },
+
+    rgbToHsl, hslToRgb,
   };
 
   Eboria.Shared.Palette = Palette;
