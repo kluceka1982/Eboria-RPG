@@ -529,12 +529,12 @@
       head();
       if (atk) {
         const [hx, hy] = hand(shX, shY, atk);
-        arm(shX, shY, hx, hy, -1);
+        arm(shX, shY, hx, hy, 1);  // Ellbogen nach hinten/unten (Blick nach rechts)
         sword(hx, hy, atk.angle, wlen);
       } else {
         const hx = shX + 1.4 + arms[0] * 4, hy = shY + 13.6 - Math.abs(arms[0]) * 0.8;
         sword(hx, hy, (62 + arms[0] * 6) * DEG, wlen - 1);
-        arm(shX, shY, hx, hy, -1);
+        arm(shX, shY, hx, hy, 1);
       }
     }
 

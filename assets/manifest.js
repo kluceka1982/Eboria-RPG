@@ -219,12 +219,12 @@ Eboria.Data.assetManifest = {
   // Prüfsummen der mitgelieferten Dateien: [normal, assets/hd/]. Daran erkennt das Spiel
   // ausgetauschte PNGs. Beim Austauschen NICHT anpassen.
   hd: {
-    'assets/sprites/characters/wanderer.png': ['404adbd9', 'c0da68d9'],
-    'assets/sprites/characters/grave_warden.png': ['a3c22edf', '8bd5e6a1'],
-    'assets/sprites/characters/augustus.png': ['e1467674', '8480e7fb'],
-    'assets/sprites/characters/villager_farmer.png': ['9e595ee3', '31284db2'],
-    'assets/sprites/characters/villager_elder.png': ['d9239f62', '96b6799b'],
-    'assets/sprites/characters/villager_merchant.png': ['615e058c', '2112dccb'],
+    'assets/sprites/characters/wanderer.png': ['a3389ac2', '794cddf3'],
+    'assets/sprites/characters/grave_warden.png': ['f8b069b7', '94404c9e'],
+    'assets/sprites/characters/augustus.png': ['61f531c7', '2b67cb7e'],
+    'assets/sprites/characters/villager_farmer.png': ['f1c754f8', 'd3b013be'],
+    'assets/sprites/characters/villager_elder.png': ['93e50bb1', '1793fb46'],
+    'assets/sprites/characters/villager_merchant.png': ['96b4fcf7', '93f62568'],
     'assets/sprites/enemies/grave_crawler.png': ['4beda7fd', 'e043344e'],
     'assets/sprites/enemies/ash_wraith.png': ['7e8701c3', 'e1230abf'],
     'assets/sprites/enemies/bog_brute.png': ['2532ce2c', '31cdfdba'],
