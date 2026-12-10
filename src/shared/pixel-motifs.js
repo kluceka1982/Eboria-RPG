@@ -64,19 +64,24 @@
     const n = Palette.ramp(ramp).length;
     const face = o.face == null ? null : o.face;
     const seed = o.seed || 1;
-    const PP = Eboria.Shared.PixelPainter;
+    const PP = Eboria.Shared.PixelPainter, L = PP.LIGHT, LXY = Math.hypot(L[0], L[1]);
     S.fillFn(x0 - 1, y0 - 1, x1 + 1, y1 + 1, (x, y) => {
       if (!inPoly(pts, x, y)) return null;
       const [d, ex, ey] = edgeInfo(pts, x, y);
       // leichte Unebenheit auf der Fläche
       const bump = (PP.valueNoise(x * 0.35, y * 0.35, seed) - 0.5) * (o.rough == null ? 0.35 : o.rough);
+      if (d < bev && face != null) {
+        // Fase relativ zur Fläche: Lichtkante 1–2 Stufen heller, Schattenkante dunkler
+        const lit = (ex * L[0] + ey * L[1]) / LXY, k = 0.55 + 0.45 * (1 - d / bev);
+        return face + bump + lit * k * (lit > 0 ? (o.edgeLit || 1.5) : (o.edgeDark || 1.8));
+      }
       if (d < bev) {
-        const k = 1 - d / bev, s = 0.55 + 0.4 * k;
+        const k = 1 - d / bev, s = (o.edge == null ? 0.42 : o.edge) + 0.3 * k;
         return [ex * s + tilt[0], ey * s + tilt[1] + bump * 0.3, Math.sqrt(Math.max(0.05, 1 - s * s))];
       }
       if (face != null) return face + bump * 2;
       return [tilt[0] + bump * 0.4, tilt[1] + bump * 0.4, 0.9];
-    }, ramp, Object.assign({ rim: false, max: n - 1 }, o));
+    }, ramp, Object.assign({ rim: false, max: n - 2 }, o));
   }
 
   /* ---------- Metall ---------- */
@@ -236,14 +241,19 @@
     }
   }
 
-  /** Grashalm-Büschel (für Boden-Tiles und Ränder). */
+  /** Grashalm-Büschel (für Boden-Tiles und Ränder): wenige, ungleich lange Halme mit gemeinsamer Neigung. */
   function grassTuft(S, x, y, h, ramp, seed) {
     const rnd = Util.rng(seed || 2);
-    const n = Palette.ramp(ramp).length, blades = S.hd ? 5 : 3;
+    const n = Palette.ramp(ramp).length, blades = 2 + Math.floor(rnd() * (S.hd ? 3 : 2));
+    const lean = (rnd() - 0.5) * 2.2;
     for (let k = 0; k < blades; k++) {
-      const dx = (k - (blades - 1) / 2) * (S.hd ? 0.7 : 1), lean = (rnd() - 0.5) * 2.4 + dx * 0.6;
-      const hh = h * (0.6 + rnd() * 0.4), c = Palette.color(ramp, Math.min(n - 1, 2 + Math.round(rnd() * (n - 3))));
-      S.hair(x + dx, y, x + dx + lean, y - hh, (X, Y, t) => { if (S.hd) S._px(X, Y, t > 0.75 ? Palette.color(ramp, n - 1) : c); else S.set(X, Y, c); });
+      const dx = (k - (blades - 1) / 2) * (S.hd ? 0.5 : 1) + (rnd() - 0.5) * 0.5;
+      const hh = h * (0.45 + rnd() * 0.55), l = lean * (0.6 + rnd() * 0.8) + dx * 0.4;
+      const c = Palette.color(ramp, Math.min(n - 2, 2 + Math.floor(rnd() * (n - 3)))), tip = Palette.color(ramp, n - 2);
+      S.hair(x + dx, y, x + dx + l, y - hh, (X, Y, t) => {
+        const cc = t > 0.7 && hh > h * 0.8 ? tip : t < 0.25 ? Palette.color(ramp, 1) : c;
+        if (S.hd) S._px(X, Y, cc); else S.set(X, Y, cc);
+      });
     }
   }
 
