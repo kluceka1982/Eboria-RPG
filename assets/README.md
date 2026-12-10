@@ -43,14 +43,19 @@ assets/
   mitten in der Fläche. Das Spiel wählt die Zeile passend zu den Nachbarn gleicher Gruppe.
 - Hindernisse und Deko enthalten ihren Untergrund (z. B. Moos unter dem Baum) bereits im Bild.
 - Dorfbewohner verwenden das Blatt ihrer Figur in `sprites/characters/` (Animationen `idle` und `walk`).
+- Frameanzahl der mitgelieferten Grafiken: Figuren `idle` 4, `walk` 6, `attack` 5, `hurt` 2
+  (Frames 80×80, Fußpunkt 40/72); Gegner `move` 6, `idle` 4, `hurt` 2. Andere Anzahlen
+  gehen auch, das Spiel verteilt die Frames anteilig über die Animationsdauer.
 
-**Stil:** Licht von oben links, Farben aus den Rampen in `src/shared/palette.js`,
-dunkle farbige Outline statt Schwarz, keine halbtransparenten Kantenpixel.
+**Stil:** Dark Fantasy im modernen 16-Bit-Remake-Look. Licht von oben links, Farben aus
+den Rampen in `src/shared/palette.js` (Schatten kühl, Lichter warm), klare
+Schattierungsflächen statt Verlauf, selektive dunkle Outline statt Schwarz, keine
+halbtransparenten Kantenpixel. Details in `docs/ASSETS.md`.
 
 ## HD-Fassungen (`hd/`)
 
 `hd/` spiegelt diesen Ordner mit gleichen Dateinamen, alle Maße verdoppelt: Tile-Zelle
-64×96 (32 px Überhang), Spielerframe 160×144, Herzen 32×32, Schwerthieb 144×144.
+64×96 (32 px Überhang), Spielerframe 160×160, Herzen 32×32, Schwerthieb 144×144.
 Genutzt werden sie nur in der HD-Darstellung (Start über `Eboria starten.cmd`).
 
 - **Eigene HD-Grafik:** Datei in `hd/` im doppelten Raster ersetzen.
@@ -61,6 +66,8 @@ Genutzt werden sie nur in der HD-Darstellung (Start über `Eboria starten.cmd`).
 
 ## Originale wiederherstellen
 
+Bei laufendem Server `python tools/export_assets.py` ausführen: schreibt alle generierten
+PNGs (auch `hd/`) und `manifest.js` direkt hierher. Alternativ:
 `tools/export-assets.html` im Browser öffnen und „Alle als ZIP herunterladen“ klicken.
 Das ZIP enthält `assets/manifest.js` und alle generierten PNGs, auch die in `assets/hd/`. Im Ordner `Eboria-RPG`
 entpacken, dabei werden die Dateien hier überschrieben. Einzelne Originale holt man sich

@@ -22,9 +22,9 @@
 
   /** Alle Stärken der HD-Darstellung an einer Stelle. 0 schaltet einen Effekt ab. */
   const LOOK = {
-    spriteLight: 0.8,    // wie stark Licht Figuren von einer Seite trifft
-    groundRelief: 0.55,  // Relief auf Stein, Dächern, Mauern
-    rim: 0.9,            // Lichtkante an Figuren
+    spriteLight: 0.7,    // wie stark Licht Figuren von einer Seite trifft
+    groundRelief: 0.45,  // Relief auf Stein, Dächern, Mauern
+    rim: 0.6,            // Lichtkante an Figuren (Sprites haben eigenes Reflexlicht)
     bloom: 0.9,          // Glühen um leuchtende Stellen
     halo: 0.55,          // farbiger Schein um Lichtquellen
     lightColor: 0.55,    // wie stark Licht die Umgebung färbt
@@ -32,8 +32,8 @@
     blobShadow: 1,       // Bodenschatten
     fog: 0.5,            // Nebel bei fx 'fog'
     sway: 0.055,         // Baumkronen im Wind
-    vignette: 0.3,
-    saturation: 1.06,
+    vignette: 0.36,
+    saturation: 1.0,
     // Farbstimmung je Atmosphäre (Raum-Eigenschaft fx)
     tint: { none: [1, 1, 1], embers: [1.04, 0.99, 0.95], fog: [0.95, 1.01, 1.03], dust: [1.0, 0.99, 1.01] },
   };

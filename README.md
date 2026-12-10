@@ -17,7 +17,7 @@ Per Doppelklick auf `index.html` läuft es wie bisher in der klassischen 640×36
 |---|---|
 | Interne Auflösung | **HD 1280×720** über den lokalen Server, **Klassisch 640×360** per Doppelklick oder als Rückfall. Beide zeigen denselben Bildausschnitt. Ganzzahlig skaliert in echten Gerätepixeln (Klassisch: 3× bei 1080p, 4× bei 1440p, 6× bei 4K). Bei ungeraden Faktoren verhindert in HD ein Skalierungs-Shader ungleich breite Pixel |
 | Tiles | **32×32 px** (in HD 64×64 px), ein Bildschirm = **20×10 Tiles** (640×320) + 40 px HUD-Leiste. Räume sind frei wählbar groß: **8×6 bis 80×60 Tiles** je Raum. Die Spiellogik rechnet immer in 32er-Einheiten |
-| Optik | 2D-Pixelkunst im Stil der 32-Bit-Ära (PSX/Saturn): Materialrampen, schattierte 32–48-px-Sprites, farbige Outlines, Licht mit Dithering, Partikel, Transparenz. In HD zusätzlich weiches farbiges Licht mit Oberflächenrelief, Lichtkanten und Schlagschatten an Figuren, Glühen, bewegtes Wasser, wiegende Baumkronen, ziehender Nebel, Vignette, Blende beim Raumwechsel und sich auflösende Gegner |
+| Optik | Dark-Fantasy-Pixelkunst im modernen 16-Bit-Remake-Stil: heroisch-schlanke Figuren mit Gelenken und flüssigen Animationen (Laufen 6, Angriff 5 Frames), gemeißelte Cluster-Schattierung, hue-geshiftete Materialrampen, Innenlinien und selektive Outlines, behauene Steine und Laubbüschel, Licht mit Dithering, Partikel, Transparenz. In HD zusätzlich weiches farbiges Licht mit Oberflächenrelief, Lichtkanten und Schlagschatten an Figuren, Glühen, bewegtes Wasser, wiegende Baumkronen, ziehender Nebel, Vignette, Blende beim Raumwechsel und sich auflösende Gegner |
 | Grafiken | Prozedural erzeugt (eigene Pixel-Engine) und als PNGs in `assets/` abgelegt, HD-Fassungen doppelt so fein in `assets/hd/`. Datei überschreiben = Grafik austauschen. Fehlt ein PNG, wird die Grafik beim Start erzeugt |
 | Technik | Vanilla JavaScript, Canvas 2D und **PixiJS 8** (WebGL2, `vendor/pixi.min.js`, globales `PIXI`, kein Build-Schritt). Klassische `<script>`-Dateien mit Namespace `window.Eboria`, damit das Spiel auch per **Doppelklick** (`file://`) läuft (ES-Module und `fetch()` werden dort vom Browser blockiert) |
 | Renderer | `src/game/main.js` wählt HD. Klassisch gilt bei `file://`, fehlendem PixiJS oder WebGL2, Fehler beim Start, verlorenem Grafikkontext oder `?renderer=canvas`. Die Leiste zeigt „HD 1280×720“ oder „Klassisch 640×360 · 3×“, der Tooltip nennt den Grund |
@@ -38,7 +38,8 @@ src/shared/             gemeinsamer Code für Spiel UND Editor
   storage.js              abgesicherter LocalStorage-Zugriff
   palette.js              Materialrampen
   pixel-painter.js        Pixel-Zeichenprimitive mit Schattierung + Outline
-  pixel-painter-hd.js     dieselben Primitive in doppelter Dichte (feinere Rampen, Materialtexturen)
+  pixel-painter-hd.js     dieselben Primitive in doppelter Dichte (Cluster-Dithering, Materialtexturen)
+  pixel-motifs.js         Detailmotive: behauene Steine, Nieten, Rost, Ketten, Nähte, Schädel, Runen, Risse
   sprite-engine.js        Sprite-Sheets, Cache, Spiegeln, Silhouetten, PNG-Overrides
   assets.js               lädt die PNGs aus assets/manifest.js
   asset-export.js         generierte Grafiken → PNG-Raster + manifest.js (ZIP)
@@ -90,6 +91,7 @@ assets/                 alle Grafiken als PNG + manifest.js (austauschbar, siehe
 assets/hd/              dieselben Grafiken doppelt so fein (nur HD)
 vendor/                 pixi.min.js (PixiJS 8.23.0, MIT-Lizenz in pixi.LICENSE.txt)
 tools/export-assets.html  Grafiken neu exportieren / Originale wiederherstellen (ZIP)
+tools/export_assets.py  dasselbe direkt nach assets/ (Chrome/Edge headless, Server muss laufen)
 tools/serve.py          lokaler Server für HD (nur 127.0.0.1:8765)
 Eboria starten.cmd      Server starten + Spiel öffnen
 Editor starten.cmd      Server starten + Editor öffnen

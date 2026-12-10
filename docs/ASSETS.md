@@ -3,18 +3,21 @@
 Alle Grafiken liegen als **austauschbare PNGs in `assets/`** (Liste: `assets/manifest.js`).
 Erzeugt werden sie von einer eigenen Pixel-Engine im Code. Fehlt ein PNG, erzeugt das
 Spiel die Grafik beim Start selbst, deshalb laufen Spiel und Editor auch ganz ohne
-Bilddateien. Externe URLs gibt es nicht. Der Look orientiert sich an 2D-Spielen
-der 32-Bit-Ära: große, fein schattierte Sprites, Materialrampen,
-farbige Outlines, Lichtringe mit Dithering und halbtransparente Effekte.
+Bilddateien. Externe URLs gibt es nicht. Der Look ist **Dark Fantasy im modernen
+16-Bit-Remake-Stil**: heroisch-schlanke Figuren mit Gelenken statt Spielzeug-Proportionen,
+gemeißelte Cluster-Schattierung mit Kernschatten statt Kunststoffverlauf, hue-geshiftete
+Rampen (kühle Tiefen, warme Lichter), Innenlinien zwischen den Teilen, selektive Outlines,
+Glanz nur auf Metall, Glas und Chitin.
 
 ## Bausteine
 
 | Datei | Aufgabe |
 |---|---|
-| `src/shared/palette.js` | Materialrampen (Stein, Moos, Eisen, Stoff, Glut …), je 5–8 Stufen von dunkel nach hell. |
-| `src/shared/pixel-painter.js` | `Surface`: Zeichnen auf Pixelebene ohne Antialiasing. Ellipse, Kapsel, Rechteck und Polygon werden mit Rampe und Lichtrichtung schattiert (Volumen, Reflexlicht, Glanzpunkt). Dazu kommen Rauschtexturen und die selektive Outline. |
-| `src/shared/pixel-painter-hd.js` | `SurfaceHD`: dieselbe Schnittstelle in doppelter Dichte. Koordinaten bleiben gleich, gerastert wird in halben Pixeln, mit feineren Rampen und Materialtexturen (Laub, Rinde, Holz, Stein, Metall, Stoff, Haar …). |
-| `src/shared/character-rig.js` | Baut animierte Figuren aus Körperteilen und Posen. |
+| `src/shared/palette.js` | Materialrampen (Stein, Moos, Eisen, Stoff, Glut …), je 5–8 Stufen von dunkel nach hell. Beim Laden bekommt jede Rampe einen Hue-Shift (`remaster`), `Palette.material()` ordnet sie einer Materialklasse zu (Metall, Stoff, Haut …). |
+| `src/shared/pixel-painter.js` | `Surface`: Zeichnen auf Pixelebene ohne Antialiasing. Ellipse, Kapsel (mit `bulge` für Muskeln), Rechteck, Polygon und `fillFn` (freie Form mit eigenen Normalen) werden je Materialklasse schattiert: Bänder, Kernschatten, schmales Reflexlicht, Glanz nur auf Metall/Glas/Chitin. `o.contour` zieht Innenlinien und Kontaktschatten, wo eine Form über Gezeichnetem liegt. `outline()` ist selektiv (oben links hell und farbig, unten rechts dunkel und kühl). |
+| `src/shared/pixel-painter-hd.js` | `SurfaceHD`: dieselbe Schnittstelle in doppelter Dichte. Koordinaten bleiben gleich, gerastert wird in halben Pixeln. Gebrochene Rampenstufen werden nur in einem schmalen Band geditert, sonst auf ganze Stufen gerundet (klare Cluster). Materialtexturen je Rampe (Laub, Rinde, Holz, Stein, Metall, Stoff, Haar …) und per `o.tex`: `chain`, `plate`, `weave`, `chipped`, `scales`. Die Outline ist unten rechts 2 HD-Pixel breit. |
+| `src/shared/pixel-motifs.js` | Detailmotive für alle Generatoren: behauene Steine (`stoneBlock`, `shardPoly`), Nieten, Kratzer, Rost, Ketten, Nähte, Seile, Schädel, Runen, Risse, Abplatzer, Moos-Tropfen, Grasbüschel. |
+| `src/shared/character-rig.js` | Baut animierte Figuren aus Skelett (Zwei-Knochen-IK für Knie und Ellbogen), Ausrüstungsschichten und Posen. |
 | `src/shared/creature-gen.js` | Prozeduraler Monster-Generator (Seed + Körperbau + Rampen). |
 | `src/shared/sprites.js` | Registriert alle Sprites: Figuren, Gegner, Objekte, Herzen, Schwerthieb. |
 | `src/shared/tileset.js` | Erzeugt Tile-Texturen mit mehreren Varianten, Mauerfronten und -kronen sowie Überhängen. |
@@ -22,6 +25,7 @@ farbige Outlines, Lichtringe mit Dithering und halbtransparente Effekte.
 | `src/shared/sprite-engine.js` | Sprite-Cache, Spiegeln, Treffer-Silhouetten, PNG-Overrides. |
 | `src/shared/assets.js` | Lädt beim Start die PNGs aus `assets/manifest.js`. |
 | `src/shared/asset-export.js` + `tools/export-assets.html` | Schreibt die generierten Grafiken als PNG-Raster + `manifest.js` (ZIP-Download), normal und HD. |
+| `tools/export_assets.py` | Dasselbe ohne ZIP: schreibt alle PNGs und das Manifest direkt nach `assets/` (Chrome/Edge headless, Server muss laufen). |
 | `src/shared/normal-maps.js` | Leitet für HD aus jeder Grafik Oberflächenrichtungen (Normalen) und leuchtende Stellen ab. Dafür gibt es keine eigenen Dateien. |
 | `src/shared/pixi-scene.js` | PixiJS-Szene: Tiles, Figuren, Licht, Schatten, Effekte. Alle Stärken im Block `LOOK`. |
 
@@ -32,22 +36,26 @@ In `data/characters.js` einen Eintrag hinzufügen, z. B. als Kopie von `wanderer
 ```js
 cultist: {
   template: 'humanoid',
-  frame: { w: 80, h: 72, ox: 40, oy: 64 },
-  body: { legLen: 13, torsoLen: 18, hoodR: 8.5, cloakLen: 26 },
-  ramps: { skin: 'bone', hood: 'ichor', cloak: 'ichor', tunic: 'clothDark', sleeve: 'ichor',
-           legs: 'clothDark', boots: 'leatherDark', belt: 'leatherDark', blade: 'iron', guard: 'iron' },
-  eyes: [255, 120, 60, 255],
+  frame: { w: 80, h: 80, ox: 40, oy: 72 },
+  body: { torsoLen: 16, hoodR: 6, cloakLen: 28 },
+  seed: 77,
+  ramps: { skin: 'skinPale', hood: 'ichor', cloak: 'ichor', tunic: 'clothDark', sleeve: 'ichor',
+           legs: 'soot', boots: 'leatherDark', belt: 'leatherDark', blade: 'steelDark', guard: 'iron' },
+  eyes: [255, 120, 60, 255], eyeGlow: true,
   weapon: { type: 'sword', length: 22 },
 },
 ```
 
-Ohne Kapuze und mit Rüstung: `head: 'bare'` zeichnet offenes, lockiges Haar (Rampe
-`hair`), `armor: { pauldrons, gorget, tassets, emblem }` ergänzt Schulterplatten,
-Halsberge, Plattenrock und ein Brustornament (Rampe `armor`). Beispiel: `augustus`
-in `data/characters.js` (Rampen `bronze` und `hairBlond`).
+Die Standardproportionen sind ~5 Köpfe hoch (Beine 20, Rumpf 15, Kopfradius 4,4
+Einheiten); `body` überschreibt einzelne Werte (Liste in `data/characters.js`).
+Ohne Kapuze: `head: 'bare'` zeichnet offenes Haar (Rampe `hair`), `curls: true` Locken,
+`beard: true` einen Bart. `armor: { plate, emblem, pauldrons, gorget, tassets, chain,
+vambraces, greaves }` ergänzt Brustpanzer, Ornament, Schulterplatten, Halsberge,
+Plattenrock, Kettenhemd, Armschienen und Kniekacheln (Rampe `armor`). Beispiel:
+`augustus` in `data/characters.js` (Rampen `bronze` und `hairBlond`).
 
-Das Ergebnis ist ein Sheet `char:cultist` mit `idle`, `walk` (4 Frames), `attack`
-(3 Frames) und `hurt`, jeweils für die Ansichten `down`, `up` und `side`. Als Gegner
+Das Ergebnis ist ein Sheet `char:cultist` mit `idle` (4 Frames), `walk` (6), `attack`
+(5) und `hurt` (2), jeweils für die Ansichten `down`, `up` und `side`. Als Gegner
 verwendest du die Figur in `data/entity-types.js` mit `sprite: { character: 'cultist' }`.
 
 ## Neues Monster erzeugen
@@ -64,7 +72,8 @@ plague_crawler: {
 ```
 
 Verfügbare Körperbauten sind `beetle`, `wisp` und `brute`. Weitere lassen sich in
-`creature-gen.js` → `BODIES` ergänzen.
+`creature-gen.js` → `BODIES` ergänzen. Jeder Körperbau liefert `move` (6 Frames),
+`idle` (4) und `hurt` (2); das Spiel wählt die Frames anteilig über die Zyklusdauer.
 
 ## Neues Tile
 
@@ -121,8 +130,9 @@ Lesbare Objekte (z. B. `signpost`) bekommen in `objects` die Felder
 `readable: true` und einen Standardtext `text`.
 
 Neue Figuren, Gegner und Tiles werden zunächst generiert. Damit sie eine eigene PNG
-bekommen, `tools/export-assets.html` öffnen, das ZIP herunterladen und daraus
-`assets/manifest.js` sowie die neuen PNGs übernehmen.
+bekommen, bei laufendem Server `python tools/export_assets.py` ausführen (schreibt
+`assets/manifest.js` und alle PNGs) oder `tools/export-assets.html` öffnen, das ZIP
+herunterladen und daraus die Dateien übernehmen.
 
 ## HD-Grafiken (`assets/hd/`)
 
@@ -133,7 +143,7 @@ eigene HD-Details (Abfrage `s.hd`): Augen, Brauen und Mund, Nieten, Maserung, Gr
 Fugen. Bei Dichte 1 ist das Ergebnis bitgenau wie die klassische Grafik.
 
 `assets/hd/` hat dieselben Dateinamen und Raster wie `assets/`, alle Maße verdoppelt
-(Tile-Zelle 64×96, Spielerframe 160×144). `manifest.js` enthält im Block `hd` für jede
+(Tile-Zelle 64×96, Spielerframe 160×160). `manifest.js` enthält im Block `hd` für jede
 Datei die Prüfsummen der mitgelieferten normalen und HD-PNG. Beim Laden in HD gilt:
 
 1. **Eigene HD-PNG** (Prüfsumme weicht ab): wird verwendet.
@@ -146,8 +156,9 @@ Die Konsole meldet beim Start z. B. `[Assets] 52 HD-PNGs, 1 verdoppelt: …`.
 Normalen und Glühen entstehen automatisch: helle, warme Pixel (Flammen, Fenster, Glut) und
 kalte bläuliche (Runen, Irrlichter) leuchten. Wer selbst zeichnet, braucht dafür nichts zu tun.
 
-Nach Änderungen an Generatoren oder `data/` neu exportieren (`tools/export-assets.html`):
-Das ZIP enthält `assets/`, `assets/hd/` und das Manifest mit neuen Prüfsummen.
+Nach Änderungen an Generatoren oder `data/` neu exportieren (`python tools/export_assets.py`
+oder `tools/export-assets.html`): Das Ergebnis umfasst `assets/`, `assets/hd/` und das
+Manifest mit neuen Prüfsummen.
 
 ## Eigene PNG-Grafiken einsetzen
 
@@ -175,7 +186,7 @@ Damit lässt sich ein Bild mit eigenem Pfad und Raster zuweisen, unabhängig vom
 | Was | Wo eintragen | Format |
 |---|---|---|
 | Tile | `data/tileset.js` → `image: 'assets/tiles/name.png'` | 32×32 px, oder 32×48 px mit 16 px Überhang oben (Baumkrone, Säulenkopf) |
-| Spielerfigur / Figur | `data/characters.js` → `override: { image, frameW, frameH, ox, oy, anims }` | Spritesheet. `anims` ordnet jeder Animation `[Zeile, Anzahl Frames]` zu, z. B. `walk_down: [1, 4]`. Seitenansichten nach rechts zeichnen (links wird gespiegelt) oder `walk_left` getrennt angeben. |
+| Spielerfigur / Figur | `data/characters.js` → `override: { image, frameW, frameH, ox, oy, anims }` | Spritesheet. `anims` ordnet jeder Animation `[Zeile, Anzahl Frames]` zu, z. B. `walk_down: [1, 6]`. Die Frameanzahl ist frei: das Spiel verteilt jede Animation anteilig über ihre Dauer. Seitenansichten nach rechts zeichnen (links wird gespiegelt) oder `walk_left` getrennt angeben. |
 | Gegner | `data/entity-types.js` → `override: { … }` | wie bei Figuren; Animationen `move`, `idle`, `hurt` |
 | Objekt | `data/entity-types.js` → Objekt → `override: { image }` | Einzelbild, Fußpunkt unten mittig |
 
@@ -184,16 +195,19 @@ Beispiel für den Spieler:
 ```js
 override: {
   image: 'assets/sprites/wanderer.png',
-  frameW: 80, frameH: 72, ox: 40, oy: 64,
-  anims: { idle_down: [0, 2], walk_down: [1, 4], attack_down: [2, 3], hurt_down: [3, 1],
-           idle_up: [4, 2], walk_up: [5, 4], attack_up: [6, 3], hurt_up: [7, 1],
-           idle_side: [8, 2], walk_side: [9, 4], attack_side: [10, 3], hurt_side: [11, 1] },
+  frameW: 80, frameH: 80, ox: 40, oy: 72,
+  anims: { idle_down: [0, 4], walk_down: [1, 6], attack_down: [2, 5], hurt_down: [3, 2],
+           idle_up: [4, 4], walk_up: [5, 6], attack_up: [6, 5], hurt_up: [7, 2],
+           idle_side: [8, 4], walk_side: [9, 6], attack_side: [10, 5], hurt_side: [11, 2] },
 },
 ```
 
 **Stilregeln für eigene Assets:**
-- Tile-Größe 32 px (in `assets/hd/` 64 px, Outline dort 1 HD-Pixel breit)
-- Licht von oben links
-- Farben aus den Rampen in `palette.js`
-- dunkle, farbige Outline statt Schwarz
+- Tile-Größe 32 px (in `assets/hd/` 64 px)
+- Licht von oben links; klare Licht- und Schattenflächen mit dunklem Kernschatten dazwischen,
+  kein weicher Verlauf, Glanzlichter nur auf Metall, Glas und Chitin
+- Farben aus den Rampen in `palette.js` (Schatten kühl, Lichter warm)
+- selektive Outline: oben links eine abgedunkelte Teilfarbe, unten rechts fast schwarz
+  (in HD dort 2 Pixel breit); zwischen überlappenden Teilen eine dunkle Innenlinie
+- Figuren ~5 Köpfe hoch, mit Knie, Ellbogen, Hals und kantigen Formen
 - keine halbtransparenten Kantenpixel (keine Glättung)
