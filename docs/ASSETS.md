@@ -104,6 +104,10 @@ einen Schlagschatten werfen.
   connect: 'roof_moss', thumbMask: 0, gen: 'roof', params: { style: 'thatch', ramp: 'moss', ridge: 'wood' } },
 ```
 
+Der Dach-Generator kennt `style: 'thatch'` (Strohbündel mit Wulstfirst) und
+`style: 'shingle'`. Bei `shingle` wählt `shape` die Deckung: `'round'`
+(Biberschwanz-Ziegel, Standard) oder `'scale'` (kleine Fischschuppen, z. B. Schiefer).
+
 Fachwerkwand, Fenster und Tür teilen sich die Gruppe `house`, damit die Eckbalken
 nur an den Hausenden erscheinen. Fenster haben eine Lichtquelle (`light`).
 

@@ -289,50 +289,136 @@
   };
 
   /**
+   * Gemeinsames Raster für Dachdeckungen: Reihen (Höhe rh) mit halb versetzten
+   * Stücken (Breite w), deren gerundeter Unterrand `tail` die nächste Reihe
+   * überlappt. Liefert je Pixel { r, c, u, v } (u quer 0–1, v längs; v > 1 =
+   * Schwanz über der Reihe darunter) – passend über Kachelgrenzen, da 32 durch
+   * rh und w teilbar ist.
+   */
+  function roofCell(x, ly, rh, w, tail) {
+    const at = (r, vv) => {
+      const xs = x + (((r % 2) + 2) % 2) * w * 0.5, c = Math.floor(xs / w), u = xs / w - c;
+      return { r, c, u, v: vv };
+    };
+    const r = Math.floor(ly / rh), v = ly / rh - r;
+    const up = at(r - 1, v + 1);                       // Schwanz der Reihe darüber?
+    if (v < tail(up.u)) return up;
+    return at(r, v);
+  }
+
+  /**
    * Dach (verbindend). Maske: 1=N 2=O 4=S 8=W gleiche Dachgruppe.
    * Ohne Nachbar oben → First, unten → Traufe mit Schatten, links/rechts → Ortgang.
-   * style: 'thatch' (Strohbündel) oder 'shingle' (Schindeln, eigene Rampe).
+   * style: 'thatch' (Strohbündel) oder 'shingle' (Ziegel/Schiefer, eigene Rampe);
+   * shape bei 'shingle': 'round' (Biberschwanz, Standard) oder 'scale' (Fischschuppe).
    */
   GEN.roof = function (S, o) {
-    const p = o.p, ramp = p.ramp || 'straw', rnd = o.rnd, m = o.mask || 0;
+    const p = o.p, ramp = p.ramp || 'straw', m = o.mask || 0;
     const N = m & 1, E = m & 2, Sd = m & 4, W = m & 8;
     const n = rampLen(ramp);
-    if (p.style === 'thatch') {
-      // Strohlagen mit gewelltem Unterrand: oben hell, zur Kante dunkler, Halme als Streifen
-      const VN = Eboria.Shared.PixelPainter.valueNoise, rh = 6.4;
+    const VN = Eboria.Shared.PixelPainter.valueNoise;
+    const H = (a, b, k) => VN(a * 1.37 + 0.5, b * 1.91 + 0.5, k);  // fester Zufall je Stück (gleich in allen Varianten)
+    const thatch = p.style === 'thatch';
+
+    if (thatch) {
+      // Strohbündel: gewölbte Kissen mit Halmstreifen, runder Unterrand, Schatten darunter
+      const rh = 8, w = 6.4, tail = (u) => 0.22 * Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2));
       S.fillFn(0, OY, T, OY + T, (x, y) => {
-        const ly = y - OY, r = Math.floor(ly / rh), v = (ly - r * rh) / rh;
-        const bump = Math.abs(Math.sin(((x + r * 2.1) / 5.3) * Math.PI)) * 0.16;
-        const strand = Math.sin(x * 2.1 + r * 1.7 + Math.sin(x * 0.6 + r) * 2) * 0.5 + (VN(x * 1.4, ly * 0.22 + r * 9, 91 + o.variant) - 0.5) * 1.6;
-        let idx = 2.2 + (1 - v) * 2.8 + strand;
-        if (v > 0.84 - bump) idx = 0.8 + strand * 0.4;  // Schatten unter der Lage
+        const ly = y - OY, q = roofCell(x, ly, rh, w, tail);
+        const edge = tail(q.u);
+        const seed = H(q.c, q.r, 401);
+        // Halme: schräge Streifen, die nach unten auslaufen
+        const sx = x * 2.4 + q.v * 1.6 + seed * 9;
+        const strand = (H(Math.floor(sx), q.r, 402) - 0.5) * 1.8 + (Math.floor(sx) % 3 === 0 ? -0.6 : 0);
+        let idx = 4.6 - q.v * 2.6 + (0.5 - q.u) * 1.1 + strand + (seed - 0.5) * 0.8;
+        if (q.v > 1 + edge - 0.12) idx -= 1.6;                                    // dunkler Rand des Kissens
+        else if (q.v < 0.14 && q.r >= 0) idx = Math.min(idx, 1.4 + strand * 0.3); // Schatten unter der Reihe darüber
         return idx;
-      }, ramp, {});
-      S.speckle(0, OY, T, T, 'moss', { seed: o.seed + 2, density: 0.025, indices: [3, 4], onlyOpaque: true });
-    } else {
-      S.fillRect(0, OY, T, T, ramp, { index: 0.6 });
-      for (let r = 0; r < 5; r++) {
-        const y = OY + r * 6 + 1, off = (r % 2) * 4;
-        for (let x = -off; x < T; x += 8) {
-          const pts = [[x + 1, y], [x + 7.6, y], [x + 7.6, y + 5.2], [x + 4.3, y + 5.8], [x + 1, y + 5.2]];
-          block(S, pts, ramp, rnd.int(3, 4) + rnd.range(-0.4, 0.3), o.seed + x + r * 13, { bevel: 0.9, tilt: [0, 0.15] });
-          if (rnd.chance(0.12)) M().chips(S, pts, ramp, o.seed + x * 3 + r, 1);
-        }
+      }, ramp, { max: n - 1.4 });
+      // abstehende Halme am Unterrand mancher Bündel, Moospolster
+      const hr = Util.rng(o.seed + 11);
+      for (let k = 0; k < (S.hd ? 14 : 5); k++) {
+        const r = hr.int(0, 3), x = hr.range(0, T), y = OY + (r + 1) * 8 + hr.range(-0.4, 1);
+        S.hair(x, y - 1.2, x + hr.range(-0.8, 0.8), y + hr.range(0.6, 1.8), col(ramp, hr.int(4, 6)));
       }
-      S.speckle(0, OY, T, T, 'moss', { seed: o.seed + 4, density: 0.02, indices: [3, 4, 5], onlyOpaque: true });
+      // Moospolster: wenige weiche Flecken, bevorzugt am feuchten Unterrand der Bündel
+      S.fillFn(0, OY, T, OY + T, (x, y) => {
+        const ly = y - OY, v = (ly % 8) / 8;
+        const k = VN(x * 0.16, ly * 0.2, 409 + o.variant) + v * 0.1 + (VN(x * 0.9, ly * 0.9, 410) - 0.5) * 0.25;
+        return k > 0.92 ? 2.2 + (k - 0.92) * 14 : null;
+      }, 'moss', { onlyOpaque: true });
+    } else {
+      // Ziegel (Biberschwanz) oder Schiefer (Fischschuppe), je Stück eigene Tönung
+      const scale = p.shape === 'scale';
+      const rh = scale ? 4 : 6.4, w = scale ? T / 6 : 6.4;
+      const tail = scale ? (u) => 0.55 * (1 - Math.abs(2 * u - 1) ** 1.6) : (u) => 0.4 * Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2));
+      S.fillFn(0, OY, T, OY + T, (x, y) => {
+        const ly = y - OY, q = roofCell(x, ly, rh, w, tail);
+        const tone = H(q.c, q.r, scale ? 421 : 431), edge = tail(q.u);
+        if (q.u < 0.07 || q.u > 0.95) return 0.8;                                 // Fuge zwischen den Stücken
+        let idx = (scale ? 3.2 : 3.4) + (tone - 0.5) * (scale ? 2.2 : 1.5) + (0.5 - q.u) * (scale ? 1.2 : 1.6);
+        idx -= q.v * 0.6;
+        if (q.v > 1 + edge - (scale ? 0.16 : 0.1)) idx = Math.max(0.8, idx - 2);  // Unterkante (Schattenseite)
+        else if (q.v < 0.16) idx = 1;                                             // Schatten unter der Reihe darüber
+        else if (q.v < 0.3) idx -= 0.7;
+        if (q.u > 0.1 && q.u < (scale ? 0.24 : 0.22) && q.v > 0.3 && q.v < 1) idx += 0.9;  // Lichtkante links
+        return idx;
+      }, ramp, { max: n - 1.4 });
+      // vereinzelt gesprungene oder fehlende Stücke, Moos in den Fugen
+      const hr = Util.rng(o.seed + 7);
+      if (hr.chance(0.45)) {
+        const x = hr.range(4, T - 4), y = OY + hr.range(6, T - 6);
+        M().crackLine(S, x, y, scale ? 3 : 4, hr.range(1, 2.2), ramp, o.seed + 3);
+      }
+      if (hr.chance(0.25)) {
+        const x = hr.range(5, T - 6), y = OY + hr.range(5, T - 8);
+        S.fillPoly(M().shardPoly(x, y, 2, 1.4, o.seed + 5, 5, 0.3), ramp, { index: 0 });
+        S.fillRect(x - 1.2, y - 0.3, 2.4, 0.6, 'wood', { index: 2 });                // Lattung darunter
+      }
+      // Moos nur in wenigen Polstern entlang der Fugen
+      S.fillFn(0, OY, T, OY + T, (x, y) => {
+        const q = roofCell(x, y - OY, rh, w, tail);
+        const k = VN(x * 0.18, (y - OY) * 0.18, 439 + o.variant) + (q.v < 0.35 || q.u < 0.15 || q.u > 0.85 ? 0.1 : -0.1);
+        return k > 0.9 ? 2 + (k - 0.9) * 14 : null;
+      }, 'moss', { onlyOpaque: true });
     }
-    // Licht von oben: obere Hälfte leicht heller
-    for (let y = OY; y < OY + 5; y++) for (let x = 0; x < T; x++) S.shift(x, y, ramp, 1);
+
+    // First: Wulst aus Stroh mit Bindehölzern bzw. Firstziegel als Halbrohre
     if (!N) {
-      S.fillRect(0, OY, T, 4, p.ridge || 'wood', { shade: 'cylH', contrast: 1.2, tex: true, grain: 'h' });
-      S.fillRect(0, OY + 4, T, 1, ramp, { index: 0 });
+      if (thatch) {
+        S.fillRect(0, OY, T, 5, ramp, { shade: 'cylH', contrast: 1.1, tex: true, grain: 'h', bias: -0.6 });
+        for (let x = 2; x < T; x += 8) {
+          S.fillPoly([[x, OY + 0.4], [x + 1, OY + 0.4], [x + 3.4, OY + 4.6], [x + 2.4, OY + 4.6]], p.ridge || 'wood', { index: 2.5 });
+          S.fillPoly([[x + 3.4, OY + 0.4], [x + 2.4, OY + 0.4], [x, OY + 4.6], [x + 1, OY + 4.6]], p.ridge || 'wood', { index: 3.5 });
+        }
+        S.fillRect(0, OY + 5, T, 1, ramp, { index: 0.5 });
+      } else {
+        const rr = p.ridge || ramp;
+        for (let x = 0; x < T; x += 6.4) {
+          S.fillRect(x, OY, 6.4, 4.2, rr, { shade: 'cylH', contrast: 1.25 });
+          S.fillRect(x + 5.8, OY + 0.4, 0.6, 3.4, rr, { index: 1 });
+        }
+        S.fillRect(0, OY + 4.2, T, 1, ramp, { index: 0 });
+      }
     }
+    // Traufe: Schnittkante (Stroh: Halmenden) und Schlagschatten
     if (!Sd) {
-      S.fillRect(0, OY + T - 4, T, 2, ramp, { index: n - 2.5 });
-      S.fillRect(0, OY + T - 2, T, 2, ramp, { index: 0 });
+      if (thatch) {
+        S.fillFn(0, OY + T - 4.5, T, OY + T - 1.6, (x) => 3.4 + (((Math.floor(x * 2.4) * 7) % 5) - 2) * 0.45, ramp, {});
+        S.fillRect(0, OY + T - 4.5, T, 0.6, ramp, { index: 1.6 });
+      }
+      S.fillRect(0, OY + T - 1.6, T, 1.6, ramp, { index: 0 });
     }
-    if (!W) S.fillRect(0, OY, 3, T, 'wood', { shade: 'cylV', tex: true, grain: 'v' });
-    if (!E) S.fillRect(T - 3, OY, 3, T, 'wood', { shade: 'cylV', bias: -1, tex: true, grain: 'v' });
+    // Ortgang: Windbretter mit Holznägeln (Stroh: gerundete Kante)
+    const verge = (x0, bias) => {
+      if (thatch) S.fillRect(x0, OY, 3, T, ramp, { shade: 'cylV', bias: bias - 0.6, tex: true, grain: 'v' });
+      else {
+        S.fillRect(x0, OY, 2.6, T, 'wood', { shade: 'cylV', bias, tex: true, grain: 'v' });
+        for (let y = OY + 4; y < OY + T; y += 8) M().rivet(S, x0 + 1.3, y, 'iron', 0.4);
+      }
+    };
+    if (!W) verge(0, 0);
+    if (!E) verge(T - (thatch ? 3 : 2.6), -1);
   };
 
   /**

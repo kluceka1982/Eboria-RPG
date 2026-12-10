@@ -54,7 +54,7 @@ Eboria.Data.tileset = {
     { id: 16, key: 'wall_palisade', name: 'Palisade', category: 'wall', solid: true, wall: true, wallStyle: 'palisade', gen: 'wall', params: {} },
 
     { id: 40, key: 'roof_thatch', name: 'Strohdach', category: 'building', solid: true, castShadow: true, connect: 'roof_thatch', thumbMask: 0, gen: 'roof', params: { style: 'thatch', ramp: 'straw', ridge: 'wood' } },
-    { id: 41, key: 'roof_slate', name: 'Schieferdach', category: 'building', solid: true, castShadow: true, connect: 'roof_slate', thumbMask: 0, gen: 'roof', params: { style: 'shingle', ramp: 'slate', ridge: 'slate' } },
+    { id: 41, key: 'roof_slate', name: 'Schieferdach', category: 'building', solid: true, castShadow: true, connect: 'roof_slate', thumbMask: 0, gen: 'roof', params: { style: 'shingle', shape: 'scale', ramp: 'slate', ridge: 'slate' } },
     { id: 46, key: 'roof_clay', name: 'Ziegeldach', category: 'building', solid: true, castShadow: true, connect: 'roof_clay', thumbMask: 0, gen: 'roof', params: { style: 'shingle', ramp: 'roofRed', ridge: 'roofRed' } },
     { id: 42, key: 'house_wall', name: 'Fachwerkwand', category: 'building', solid: true, castShadow: true, connect: 'house', thumbMask: 0, gen: 'timberWall', params: {} },
     { id: 43, key: 'house_window', name: 'Fenster', category: 'building', solid: true, castShadow: true, connect: 'house', thumbMask: 0, gen: 'timberWall', params: { opening: 'window' },
