@@ -1,5 +1,7 @@
 # Eboria – Dark-Fantasy-Action-RPG + Karteneditor
 
+Online spielen: https://kluceka1982.github.io/Eboria-RPG/ (Editor: https://kluceka1982.github.io/Eboria-RPG/editor.html)
+
 Ein eigenständiges 2D-Action-RPG für den Browser mit schneller Direktsteuerung,
 Echtzeitkampf und Erkundung von Raum zu Raum. Die Welt beginnt in einem Dorf
 und führt durch verfallene Ruinen, düstere Wälder und alte Verliese. Dazu gibt es einen
@@ -104,6 +106,13 @@ Sprites und Raum-Rendering. Dadurch sehen Spiel und Editor-Vorschau identisch au
 und keine Karteninformation steckt im Spielcode.
 
 ## Starten
+
+**Online:** https://kluceka1982.github.io/Eboria-RPG/ läuft direkt in HD, der Editor unter
+https://kluceka1982.github.io/Eboria-RPG/editor.html. Gehostet über GitHub Pages direkt aus `main`
+(Wurzelordner, `.nojekyll` sorgt für unveränderte Auslieferung), jeder Push ist nach ca. einer Minute online.
+Spielstände und Editor-Stand liegen im Browser je Adresse, also getrennt von der lokalen Fassung.
+
+**Lokal:**
 
 1. Den Ordner `Eboria-RPG` lokal speichern bzw. entpacken. Für HD wird **Python 3** gebraucht (python.org).
 2. **Spiel in HD:** `Eboria starten.cmd` doppelklicken. Das startet einen kleinen Server unter
