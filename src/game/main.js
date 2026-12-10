@@ -9,6 +9,9 @@
  *       Taste L / Button                → exportierte .json-Datei wählen
  *  3. Daten prüfen (MapSchema) – bei Fehlern Fehlerbildschirm statt Absturz
  *  4. Ganzzahlige Skalierung an Fenstergröße anpassen
+ *
+ * Gezeichnet wird in HD mit PixiJS; geht das nicht (file://, kein WebGL,
+ * ?renderer=canvas), übernimmt die klassische Canvas-Darstellung.
  */
 (function () {
   'use strict';
@@ -18,7 +21,8 @@
   function $(id) { return document.getElementById(id); }
 
   /** Ganzzahlig skalieren – in echten Gerätepixeln (berücksichtigt Windows-Skalierung). */
-  function fitCanvas(canvas) {
+  function fitCanvas(renderer) {
+    const canvas = renderer.canvas;
     const dpr = window.devicePixelRatio || 1;
     const bar = $('toolbar');
     const availW = window.innerWidth;
@@ -26,8 +30,38 @@
     const scale = Math.max(1, Math.floor(Math.min((availW * dpr) / C.VIEW_W, (availH * dpr) / C.VIEW_H)));
     canvas.style.width = (C.VIEW_W * scale) / dpr + 'px';
     canvas.style.height = (C.VIEW_H * scale) / dpr + 'px';
+    renderer.resize(scale);
     const info = $('scale-info');
-    if (info) info.textContent = `${C.VIEW_W}×${C.VIEW_H} · ${scale}×`;
+    if (info) {
+      const hd = renderer.label === 'HD';
+      info.textContent = hd ? `HD ${C.VIEW_W * 2}×${C.VIEW_H * 2}` : `Klassisch ${C.VIEW_W}×${C.VIEW_H} · ${scale}×`;
+      info.title = hd ? '' : 'HD-Grafik nicht aktiv: ' + renderer.reason;
+    }
+  }
+
+  /** Canvas-Element ersetzen: Es behält für immer die Kontextart, mit der es begonnen hat. */
+  function freshCanvas() {
+    const old = $('game'), cv = old.cloneNode(false);
+    old.replaceWith(cv);
+    return cv;
+  }
+
+  function classicRenderer(canvas, reason) {
+    const r = new Eboria.Game.Renderer(canvas);
+    r.reason = reason;
+    console.info('[Grafik] Klassische Canvas-Darstellung:', reason);
+    return r;
+  }
+
+  async function createRenderer(onLost) {
+    const reason = Eboria.Shared.PixiScene.unavailable();
+    if (reason) return classicRenderer($('game'), reason + (location.protocol === 'file:' ? ' – für HD „Eboria starten.cmd“ verwenden' : ''));
+    try {
+      return await Eboria.Game.PixiRenderer.create($('game'), onLost);
+    } catch (e) {
+      console.warn('[Grafik] HD nicht möglich:', e);
+      return classicRenderer(freshCanvas(), e.message);
+    }
   }
 
   function report(res, label) {
@@ -43,7 +77,6 @@
   }
 
   async function boot() {
-    const canvas = $('game');
     try {
       Tileset.init(Eboria.Data.tileset);
       Sprites.init();
@@ -55,7 +88,16 @@
     // PNGs aus assets/ laden, BEVOR Entities ihre Sheets übernehmen
     await Eboria.Shared.Assets.load();
 
-    const game = new Eboria.Game.Game(canvas);
+    let game = null;
+    const focus = () => $('game').focus();
+    const renderer = await createRenderer(() => {
+      // Grafikkontext verloren (Treiber, Energiesparen): klassisch weiterspielen
+      if (!game) return;
+      game.renderer = classicRenderer(freshCanvas(), 'Grafikkontext verloren');
+      fitCanvas(game.renderer);
+      focus();
+    });
+    game = new Eboria.Game.Game(renderer);
     const params = new URLSearchParams(location.search);
     const startRoom = params.get('room');
 
@@ -119,17 +161,17 @@
     game.onRequestLoadFile = loadFile;
     game.onRequestDefault = loadDefault;
 
-    $('btn-load').addEventListener('click', () => { loadFile(); canvas.focus(); });
-    $('btn-default').addEventListener('click', () => { history.replaceState(null, '', location.pathname); loadDefault(); canvas.focus(); });
-    $('btn-restart').addEventListener('click', () => { if (game.world) { game.newGame({ resetDiscovery: true }); game.showToast('Neustart – Karte zurückgesetzt', null, 2.2); } canvas.focus(); });
+    $('btn-load').addEventListener('click', () => { loadFile(); focus(); });
+    $('btn-default').addEventListener('click', () => { history.replaceState(null, '', location.pathname); loadDefault(); focus(); });
+    $('btn-restart').addEventListener('click', () => { if (game.world) { game.newGame({ resetDiscovery: true }); game.showToast('Neustart – Karte zurückgesetzt', null, 2.2); } focus(); });
 
     if (params.get('source') === 'editor') loadFromEditor();
     else loadDefault();
 
-    fitCanvas(canvas);
-    window.addEventListener('resize', () => fitCanvas(canvas));
+    fitCanvas(game.renderer);
+    window.addEventListener('resize', () => fitCanvas(game.renderer));
     game.start();
-    canvas.focus();
+    focus();
 
     window.EboriaGame = game; // zum Debuggen in der Konsole
   }

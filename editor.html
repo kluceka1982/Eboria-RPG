@@ -118,6 +118,7 @@
           <span class="controls">
             <label>Größe <select id="preview-scale"><option value="1">1× (640×360)</option><option value="2">2×</option></select></label>
             <label><input id="preview-light" type="checkbox"> Licht</label>
+            <span id="preview-mode" class="preview-mode"></span>
           </span>
         </h2>
         <div class="preview-wrap"><canvas id="preview-canvas"></canvas></div>
@@ -171,6 +172,9 @@
     </aside>
   </div>
 
+  <!-- HD-Vorschau (optional; fehlt die Datei, zeichnet die Vorschau klassisch) -->
+  <script src="vendor/pixi.min.js"></script>
+
   <!-- Gemeinsame Module (identisch zum Spiel) -->
   <script src="src/shared/namespace.js"></script>
   <script src="src/shared/constants.js"></script>
@@ -189,6 +193,9 @@
   <script src="src/shared/map-schema.js"></script>
   <script src="src/shared/world-layout.js"></script>
   <script src="src/shared/room-renderer.js"></script>
+  <script src="src/shared/normal-maps.js"></script>
+  <script src="src/shared/pixi-shaders.js"></script>
+  <script src="src/shared/pixi-scene.js"></script>
 
   <script src="data/tileset.js"></script>
   <script src="data/entity-types.js"></script>

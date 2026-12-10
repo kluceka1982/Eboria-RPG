@@ -25,6 +25,32 @@
     S.fillEllipse(cx, cy, rx, ry, 'clothDark', { index: 0, alpha: alpha == null ? 0.5 : alpha, onlyOpaque: true });
   }
 
+  /** HD: kleine Grasbüschel (bleiben innerhalb der Kachel, daher keine Nähte). */
+  function bladesHD(S, ramp, seed, count, lo, hi) {
+    const rnd = Util.rng(seed * 31 + 7);
+    for (let k = 0; k < count; k++) {
+      const x = rnd.range(1.5, T - 2), y = OY + rnd.range(4, T - 0.5), n = rnd.int(2, 4);
+      S.dot(x, y, Palette.color(ramp, lo - 1)); S.dot(x + 0.5, y, Palette.color(ramp, lo - 1));
+      for (let b = 0; b < n; b++) {
+        const l = rnd.range(1, 2.8), lean = (b - (n - 1) / 2) * 0.7;
+        S.hair(x + b * 0.5, y, x + b * 0.5 + lean, y - l, Palette.color(ramp, rnd.int(lo, hi)));
+      }
+    }
+  }
+  /** HD: feine Risse und Abplatzungen in Stein. */
+  function chipsHD(S, ramp, seed, count, y0, h) {
+    const rnd = Util.rng(seed * 17 + 3);
+    for (let k = 0; k < count; k++) {
+      let x = rnd.range(3, T - 4), y = y0 + rnd.range(3, h - 4);
+      for (let i = 0, n = rnd.int(2, 5); i < n; i++) {
+        const nx = x + rnd.range(-1.6, 1.6), ny = y + rnd.range(0.3, 1.5);
+        if (ny > y0 + h - 1) break;
+        S.crease(x, y, nx, ny, ramp, -1.6); S.crease(x + 0.5, y, nx + 0.5, ny, ramp, 0.7);
+        x = nx; y = ny;
+      }
+    }
+  }
+
   /* ---------------- Boden-Generatoren ---------------- */
 
   const GEN = {};
@@ -46,7 +72,8 @@
       }
     }
     if (o.p.moss) S.speckle(0, OY, T, T, o.p.moss, { seed: o.seed + 5, density: 0.03, indices: [2, 3, 4] });
-    S.speckle(0, OY, T, T, ramp, { seed: o.seed + 9, density: 0.025, indices: [1, 2] });
+    S.speckle(0, OY, T, T, ramp, { seed: o.seed + 9, density: S.hd ? 0.012 : 0.025, indices: [1, 2] });
+    if (S.hd) chipsHD(S, ramp, o.seed, 3, OY, T);
   };
 
   /** Erd-/Moosboden: kachelbares Rauschen + Details je Variante */
@@ -62,6 +89,8 @@
       }
     }
     if (p.leaves) S.speckle(0, OY, T, T, p.leaves, { seed: o.seed + 2, density: 0.035, indices: [1, 2, 3, 4] });
+    if (S.hd && p.leaves) bladesHD(S, p.ramp, o.seed, p.ramp === 'grass' ? 26 : 12, 3, p.ramp === 'grass' ? 4 : 5);
+    if (S.hd && p.pebbles) S.speckle(0, OY, T, T, p.pebbles, { seed: o.seed + 6, density: 0.008, indices: [4, 5] });
   };
 
   /** Verliesboden: 2×2 gefaste Quader */
@@ -124,6 +153,10 @@
         const x = rnd.int(1, T - 2), len = rnd.int(3, 12);
         for (let j = 0; j < len; j++) S.set(x + (j > 6 && rnd.chance(0.3) ? 1 : 0), OY + 4 + j, Palette.color(o.p.moss, 4 - Math.floor(j / 4)), 0.85);
       }
+    }
+    if (S.hd) {
+      chipsHD(S, ramp, o.seed, 4, OY + 6, 24);
+      for (let k = 0, hr = Util.rng(o.seed + 70); k < 3; k++) { const x = hr.range(2, T - 3); S.crease(x, OY + 0.5, x + hr.range(-1, 1), OY + hr.range(2, 4.5), ramp, -1.5); } // Kerben im Kappstein
     }
     // gelegentlich ein ausgebrochener Stein
     if (rnd.chance(0.3)) {
@@ -261,8 +294,18 @@
         for (let x = -off; x < T; x += 8) {
           S.fillRect(x + 1, y, 7, 6, ramp, { shade: 'bevel', index: rnd.int(3, 4) });
           S.fillRect(x + 1, y + 5, 7, 1, ramp, { index: 1 });
+          if (S.hd) {
+            // abgerundete Unterkante, Riefen
+            for (const cx of [x + 1, x + 7.5]) { S.tintRect(cx, y + 4, 0.5, 1, ramp, -2); S.tintRect(cx, y + 4.5, 0.5, 0.5, ramp, -2); }
+            S.tintRect(x + 1.5, y + 4.5, 6, 0.5, ramp, 0.6);
+            S.crease(x + 3, y + 1, x + 3, y + 4, ramp, -0.6); S.crease(x + 5.5, y + 1.5, x + 5.5, y + 4, ramp, -0.6);
+          }
         }
       }
+    }
+    if (S.hd && p.style === 'thatch') {
+      const hr = Util.rng(o.seed + 40);
+      for (let k = 0; k < 90; k++) { const x = hr.range(0, T), y = OY + hr.range(0, T - 5); S.crease(x, y, x + hr.range(-0.6, 0.6), y + hr.range(2, 5), ramp, hr.chance(0.5) ? 0.9 : -0.9); }
     }
     // Licht von oben: obere Hälfte leicht heller
     for (let y = OY; y < OY + 6; y++) for (let x = 0; x < T; x++) S.shift(x, y, ramp, 1);
@@ -421,6 +464,7 @@
       const blades = rnd.int(3, 6);
       for (let b = 0; b < blades; b++) {
         const h = rnd.int(3, 7), lean = rnd.range(-1.2, 1.2), bx = x + b - blades / 2;
+        if (S.hd) { for (let j = 0; j < h; j += 0.5) { const c = g[Math.min(g.length - 1, 1 + Math.floor((j / h) * 4))], px = bx + lean * 1.4 * (j / h) * (j / h); S.dot(px, y - j, c); if (j < h * 0.5) S.dot(px + 0.5, y - j, g[1 + Math.floor((j / h) * 4)]); } continue; }
         for (let j = 0; j < h; j++) S.set(bx + lean * (j / h), y - j, g[Math.min(g.length - 1, 1 + Math.floor((j / h) * 4))]);
       }
     }
@@ -509,6 +553,14 @@
     const n = rnd.int(6, 10);
     for (let k = 0; k < n; k++) {
       const x = rnd.int(3, 28), y = OY + rnd.int(5, 29);
+      if (S.hd) {
+        // Stängel mit Blättern, fünf Blütenblätter, gelbe Mitte
+        const [ramp, i] = rnd.pick(cols), hi = Palette.color(ramp, i), lo = Palette.color(ramp, i - 1);
+        S.hair(x + 0.5, y + 1, x + 0.5, y + 3, Palette.color('leaf', 4)); S.dot(x, y + 2, Palette.color('leaf', 6)); S.dot(x + 1, y + 2.5, Palette.color('leaf', 5));
+        for (const [dx, dy, c] of [[0, -0.5, hi], [0.5, -0.5, hi], [-0.5, 0, hi], [-0.5, 0.5, lo], [1, 0, hi], [1, 0.5, lo], [0, 1, lo], [0.5, 1, lo], [0, 0, hi], [0.5, 0.5, lo]]) S.dot(x + dx, y + dy, c);
+        S.dot(x + 0.5, y, Palette.color('gold', 6)); S.dot(x, y + 0.5, Palette.color('gold', 4));
+        continue;
+      }
       S.set(x, y + 1, Palette.color('leaf', 4)); S.set(x, y + 2, Palette.color('leaf', 3));
       const [ramp, i] = rnd.pick(cols);
       S.set(x, y, Palette.color(ramp, i)); S.set(x - 1, y, Palette.color(ramp, i - 1)); S.set(x + 1, y, Palette.color(ramp, i - 1));
@@ -525,6 +577,7 @@
         const x = 6 + c * 10 + (r % 2) * 4 + rnd.range(-1, 1), y = OY + r * 8 + 4;
         S.fillEllipse(x, y, 4, 3.2, 'leaf', { bias: 1, contrast: 1.2 });
         S.fillEllipse(x - 0.5, y - 0.6, 2.2, 1.8, 'leaf', { index: 6 });
+        if (S.hd) for (let a = 0; a < 6; a++) { const r = a * 1.05 + c; S.crease(x - 0.3, y - 0.3, x + Math.cos(r) * 3.2, y + Math.sin(r) * 2.5, 'leaf', a % 2 ? 1 : -1.3); } // Blattrippen
       }
     }
   };
@@ -578,6 +631,7 @@
     defaultFloor: 0,
     VARIANTS,
     MASK_FORMS,
+    OVERHANG: OY,
 
     init(data) {
       data = data || Eboria.Data.tileset;

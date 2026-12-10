@@ -134,14 +134,15 @@
       if (o.align === 'center') x -= Math.floor(w / 2);
       else if (o.align === 'right') x -= w;
       x = Math.round(x); y = Math.round(y);
+      const { blit } = Eboria.Shared.SpriteEngine;
       const color = o.color || '#e8dcc0';
       const shadow = o.shadow === false ? null : (o.shadow || 'rgba(0,0,0,0.85)');
       for (let i = 0; i < t.length; i++) {
         const ch = t[i];
         if (ch === ' ') continue;
         const gx = x + i * 6 * scale;
-        if (shadow) ctx.drawImage(glyphCanvas(ch, shadow, scale), gx + scale, y + scale);
-        ctx.drawImage(glyphCanvas(ch, color, scale), gx, y);
+        if (shadow) blit(ctx, glyphCanvas(ch, shadow, scale), gx + scale, y + scale);
+        blit(ctx, glyphCanvas(ch, color, scale), gx, y);
       }
       return w;
     },

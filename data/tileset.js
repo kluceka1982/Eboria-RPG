@@ -20,6 +20,8 @@
  *   params      Parameter für den Generator (z. B. Materialrampe)
  *   base        Untergrund-Tile für Objekt-/Deko-Tiles
  *   outline     false = ohne dunkle Kontur (z. B. Blumen)
+ *   fx          optional, nur HD-Darstellung: 'water' (bewegte Oberfläche),
+ *               'sway' (Überhang wiegt sich im Wind)
  *   light       optionale Lichtquelle { radius, color, intensity, glow, offsetY }
  *   image       optional: eigenes PNG (32×32 oder 32×48 mit Überhang), z. B. "assets/tiles/stone.png"
  *
@@ -62,9 +64,9 @@ Eboria.Data.tileset = {
     { id: 12, key: 'tree_dead', name: 'Toter Baum', category: 'obstacle', solid: true, gen: 'deadTree', base: 1 },
     { id: 13, key: 'boulder', name: 'Felsbrocken', category: 'obstacle', solid: true, gen: 'boulder', base: 1 },
     { id: 14, key: 'pillar_broken', name: 'Gebrochene Säule', category: 'obstacle', solid: true, gen: 'pillar', base: 0 },
-    { id: 15, key: 'water_dark', name: 'Schwarzes Wasser', category: 'obstacle', solid: true, gen: 'water', params: { ramp: 'water' } },
+    { id: 15, key: 'water_dark', name: 'Schwarzes Wasser', category: 'obstacle', solid: true, gen: 'water', params: { ramp: 'water' }, fx: 'water' },
     { id: 17, key: 'hedge', name: 'Hecke', category: 'obstacle', solid: true, connect: 'hedge', thumbMask: 10, gen: 'hedge', base: 4 },
-    { id: 18, key: 'tree_oak', name: 'Eiche', category: 'obstacle', solid: true, gen: 'oakTree', base: 4 },
+    { id: 18, key: 'tree_oak', name: 'Eiche', category: 'obstacle', solid: true, gen: 'oakTree', base: 4, fx: 'sway' },
     { id: 19, key: 'well', name: 'Brunnen', category: 'obstacle', solid: true, gen: 'well', base: 5 },
     { id: 45, key: 'fence_wood', name: 'Holzzaun', category: 'obstacle', solid: true, connect: 'fence', thumbMask: 10, gen: 'fence', base: 4 },
 

@@ -44,6 +44,17 @@
       S.fillEllipse(cx, cy, len, tall, R.shell, { contrast: 1.2 });
       // Panzernaht + Glanz
       for (let x = Math.round(cx - len + 3); x < cx + len - 2; x++) S.shift(x, Math.round(cy - 1 + Math.sin(x * 0.3) * 0.4), R.shell, -2);
+      if (S.hd) {
+        // Segmentbögen mit Lichtkante, Stacheln auf dem Rücken
+        for (const k of [-0.55, -0.15, 0.28, 0.66]) {
+          for (let a = -80; a <= 80; a += 4) {
+            const r = (a * Math.PI) / 180, e = Math.sqrt(1 - k * k);
+            const x = cx + (k + Math.cos(r) * 0.13) * len, y = cy + Math.sin(r) * tall * e * 0.97;
+            S.tint(x, y, R.shell, -1.5); S.tint(x + 0.5, y, R.shell, 0.9);
+          }
+          S.fillCapsule(cx + k * len, cy - tall * Math.sqrt(1 - k * k) + 0.6, cx + k * len - 1, cy - tall * Math.sqrt(1 - k * k) - 1.4, 0.8, 0.4, R.shell, { bias: 1 });
+        }
+      }
       for (let k = 0; k < spots; k++) {
         const sx = cx - len / 2 + rnd() * len, sy = cy - tall / 2 + rnd() * tall * 0.6;
         S.fillEllipse(sx, sy, 1.6, 1.2, R.eyes, { onlyOpaque: true, bias: -2 });
@@ -90,6 +101,14 @@
       // Kapuze + finsteres Gesicht
       S.fillEllipse(cx, top + 4, 7, 7.5, R.robe);
       S.fillEllipse(cx + 1.5, top + 5, 4.2, 4.6, R.robe, { index: 0 });
+      if (S.hd) {
+        // Gewandfalten, Kapuzensaum, Risse
+        for (const [x0, x1] of [[-3, -6], [-0.5, -1.5], [2.5, 4], [4.5, 7.5]]) {
+          S.crease(cx + x0, top + 12, cx + x1 + Math.sin(ph + x0) * 0.6, top + 27, R.robe, -1.5);
+          S.crease(cx + x0 + 0.5, top + 13, cx + x1 + 0.5 + Math.sin(ph + x0) * 0.6, top + 26, R.robe, 0.9);
+        }
+        for (let a = 0; a < 360; a += 6) { const r = (a * Math.PI) / 180; S.tint(cx + 1.5 + Math.cos(r) * 4.7, top + 5 + Math.sin(r) * 5.1, R.robe, a > 130 && a < 320 ? 1.6 : 0.6); }
+      }
       S.outline({ factor: 0.3 });
       glowEyes(S, [[cx, top + 5], [cx + 3, top + 5]], R.eyes);
       // Glutfunken im Saum
@@ -116,6 +135,15 @@
       S.fillEllipse(cx - 4, cy - 7, bulk * 0.6, bulk * 0.45, R.hide, { bias: 1 });
       // Moosbewuchs auf dem Rücken
       S.noiseFill(cx - bulk, cy - bulk, bulk * 1.6, bulk * 0.9, R.moss, { seed: o.seed, scale: 3, base: 3, spread: 2, onlyOpaque: true, alpha: 0.75 });
+      if (S.hd) {
+        // herabhängendes Moos und Rippenfalten
+        const hr = Util.rng(o.seed + 5);
+        for (let k = 0; k < 16; k++) {
+          const x = cx - bulk * 0.8 + hr() * bulk * 1.3, y = cy - 3 + hr.range(-2, 1.5), l = hr.range(2, 5);
+          S.hair(x, y, x + hr.range(-0.6, 0.6), y + l, Palette.color(R.moss, hr.int(3, 6)));
+        }
+        for (const k of [3, 6, 9]) S.crease(cx - 7, cy + k - 1, cx + 6, cy + k + 1, R.hide, -1);
+      }
       // Kopf nach vorne gestreckt
       const hx = cx + bulk - 2, hy = cy - 4;
       S.fillEllipse(hx, hy, 6, 5, R.hide);

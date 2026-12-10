@@ -36,7 +36,7 @@
         for (let i = 0; i < hearts; i++) {
           const v = p.hp - i * 2;
           const icon = v >= 2 ? 'icon:heart_full' : v === 1 ? 'icon:heart_half' : 'icon:heart_empty';
-          ctx.drawImage(SpriteEngine.get(icon), 12 + i * 19, 11);
+          SpriteEngine.blit(ctx, SpriteEngine.get(icon), 12 + i * 19, 11);
         }
         PixelFont.draw(ctx, 'LEBEN', 13 + hearts * 19 + 4, 16, { color: Palette.css('bone', 4) });
       }

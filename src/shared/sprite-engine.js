@@ -3,6 +3,8 @@
  *  - Sheet: benannte Animationen (Liste von Canvas-Frames) + Ursprungspunkt (Füße)
  *  - Cache für gespiegelte Frames und weiße Treffer-Silhouetten
  *  - PNG-Override: eigene Bilder aus assets/ ersetzen generierte Grafiken
+ *  - HD: jeder Frame kann eine doppelt so große Fassung haben (nur der
+ *    PixiJS-Renderer fragt danach; Canvas-Grafik und Editor-Raster nutzen 1×)
  */
 (function () {
   'use strict';
@@ -11,6 +13,35 @@
   const originals = new Map(); // erste (generierte) Fassung je Name, auch nach PNG-Ersatz
   const flipCache = new WeakMap();
   const silCache = new WeakMap();
+  const hdCache = new WeakMap();  // 1×-Canvas → 2×-Canvas
+
+  /** Kantenglättendes Verdoppeln (Scale2x): keine Mischfarben, schräge Kanten werden feiner. */
+  function scale2x(canvas) {
+    const w = canvas.width, h = canvas.height;
+    const out = document.createElement('canvas');
+    out.width = w * 2; out.height = h * 2;
+    const octx = out.getContext('2d');
+    try {
+      const src = new Uint32Array(canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data.buffer);
+      const img = octx.createImageData(w * 2, h * 2), dst = new Uint32Array(img.data.buffer);
+      const at = (x, y) => src[Math.max(0, Math.min(h - 1, y)) * w + Math.max(0, Math.min(w - 1, x))];
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const p = src[y * w + x], a = at(x, y - 1), b = at(x + 1, y), c = at(x - 1, y), d = at(x, y + 1);
+          const i = y * 2 * w * 2 + x * 2;
+          dst[i] = c === a && c !== d && a !== b ? a : p;
+          dst[i + 1] = a === b && a !== c && b !== d ? b : p;
+          dst[i + w * 2] = d === c && d !== b && c !== a ? c : p;
+          dst[i + w * 2 + 1] = b === d && b !== a && d !== c ? d : p;
+        }
+      }
+      octx.putImageData(img, 0, 0);
+    } catch (e) { // gesperrte Pixel (file://): einfach vergrößern
+      octx.imageSmoothingEnabled = false;
+      octx.drawImage(canvas, 0, 0, w * 2, h * 2);
+    }
+    return out;
+  }
 
   class Sheet {
     /** @param {{frameW:number, frameH:number, ox:number, oy:number}} o  ox/oy = Fußpunkt im Frame */
@@ -44,6 +75,20 @@
     original(name) { return originals.get(name) || null; },
     has(name) { return registry.has(name); },
     names() { return Array.from(registry.keys()); },
+
+    /** HD-Fassung (doppelte Größe) eines Frames; ohne eigene wird sie per Scale2x erzeugt. */
+    hd(canvas) {
+      let c = hdCache.get(canvas);
+      if (!c) { c = scale2x(canvas); hdCache.set(canvas, c); }
+      return c;
+    },
+    setHd(canvas, hdCanvas) { hdCache.set(canvas, hdCanvas); },
+
+    /** Bild zeichnen; auf HD-Flächen (ctx.eboriaHd, z. B. HUD) in der HD-Fassung. */
+    blit(ctx, canvas, x, y) {
+      if (ctx.eboriaHd) ctx.drawImage(SpriteEngine.hd(canvas), x, y, canvas.width, canvas.height);
+      else ctx.drawImage(canvas, x, y);
+    },
 
     /** Horizontal gespiegelte Kopie (gecacht). */
     flip(canvas) {
@@ -101,7 +146,7 @@
       for (const [name, flip] of candidates) {
         if (sheet.has(name)) {
           const c = sheet.frame(name, frameIndex);
-          return { canvas: flip ? SpriteEngine.flip(c) : c, ox: flip ? sheet.frameW - sheet.ox : sheet.ox, oy: sheet.oy, count: sheet.frames(name).length };
+          return { canvas: flip ? SpriteEngine.flip(c) : c, src: c, flip, ox: flip ? sheet.frameW - sheet.ox : sheet.ox, oy: sheet.oy, count: sheet.frames(name).length };
         }
       }
       return null;

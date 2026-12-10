@@ -10,18 +10,19 @@
   'use strict';
 
   const { C, Particles, RoomRenderer, WorldLayout, PixelFont } = Eboria.Shared;
-  const { Input, Config, Renderer, Collision, Combat, EnemyAI, World } = Eboria.Game;
+  const { Input, Config, Collision, Combat, EnemyAI, World } = Eboria.Game;
   const { Player } = Eboria.Game.Entities;
   const STEP = 1 / 60;
   const DIALOG_TEXT_W = C.VIEW_W - 72;
   const DIALOG_LINES = 3;
 
   class Game {
-    constructor(canvas) {
+    /** @param renderer { render(game), resize(scale) } – Canvas oder PixiJS, siehe main.js */
+    constructor(renderer) {
       this.config = Config;
       this.input = new Input(Config);
       this.input.attach(window);
-      this.renderer = new Renderer(canvas);
+      this.renderer = renderer;
       this.particles = new Particles(600);
       this.state = 'boot';
       this.time = 0;
@@ -32,7 +33,7 @@
       this.toast = null;
       this.dialog = null;
       this.cam = { x: 0, y: 0 };
-      this.layerCache = new Map();
+      this.tileLights = [];
       this.enemies = []; this.objects = []; this.npcs = []; this.solids = []; this.npcSolids = [];
       this.player = null;
       this.room = null;
@@ -53,7 +54,6 @@
       const key = (this.worldName || 'welt') + '|' + (world.start && world.start.room);
       this.ws.loadDiscovery(opts.persistDiscovery === false ? null : key);
       this.layout = WorldLayout.compute(world);
-      this.layerCache.clear();
       this.startRoomOverride = opts.startRoom && this.ws.room(opts.startRoom) ? opts.startRoom : null;
       this.newGame();
     }
@@ -88,14 +88,19 @@
     /** Kamera auf den Spieler ausrichten (ganzzahlig, am Raumrand begrenzt). */
     updateCamera() {
       if (!this.room || !this.player) return;
+      this.cam = this.cameraAt(1);
+    }
+
+    /** Kameraposition, gerundet auf 1/steps Einheiten (HD-Renderer: halbe). */
+    cameraAt(steps) {
+      const round = (v) => Math.round(v * steps) / steps;
       const RW = this.room.width * C.TILE, RH = this.room.height * C.TILE;
       const p = this.player;
       const axis = (size, view, focus) => {
         if (size <= view) return -Math.floor((view - size) / 2); // kleiner Raum: mittig
-        return Math.max(0, Math.min(size - view, Math.round(focus - view / 2)));
+        return Math.max(0, Math.min(size - view, round(focus - view / 2)));
       };
-      this.cam.x = axis(RW, C.FIELD_W, p.x);
-      this.cam.y = axis(RH, C.FIELD_H, p.y - 16);
+      return { x: axis(RW, C.FIELD_W, p.x), y: axis(RH, C.FIELD_H, p.y - 16) };
     }
 
     /* ---------- Schleife ---------- */
@@ -326,15 +331,15 @@
 
     /** Alle Lichtquellen für diesen Frame (in Raum-Pixeln). */
     collectLights() {
-      const L = this.layers.lights.slice();
+      const L = this.tileLights.slice();
       for (const o of this.objects) {
-        if (o.type.light) L.push(Object.assign({}, o.type.light, { x: o.x, y: o.y - (o.type.light.offsetY || 16) }));
+        if (o.type.light) L.push(Object.assign({}, o.type.light, { x: o.x, y: o.y - (o.type.light.offsetY || 16), ground: o.y }));
       }
       for (const e of this.enemies) {
-        if (e.type.light) L.push(Object.assign({}, e.type.light, { x: e.x, y: e.y - (e.type.light.offsetY || 16) }));
+        if (e.type.light) L.push(Object.assign({}, e.type.light, { x: e.x, y: e.y - (e.type.light.offsetY || 16), ground: e.y }));
       }
       const p = this.player;
-      if (p && !p.dead) L.push(Object.assign({}, Config.player.lantern, { x: p.x, y: p.y - 16 }));
+      if (p && !p.dead) L.push(Object.assign({}, Config.player.lantern, { x: p.x, y: p.y - 16, ground: p.y }));
       return L;
     }
 

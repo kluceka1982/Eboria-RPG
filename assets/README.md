@@ -9,7 +9,8 @@ im Code (Warnung in der Konsole). Ohne `manifest.js` ist alles generiert.
 
 ```
 assets/
-  manifest.js              Datei → Grafik, Raster, Fußpunkt, Animationen
+  manifest.js              Datei → Grafik, Raster, Fußpunkt, Animationen, Prüfsummen (Block hd)
+  hd/                      dieselben Dateien doppelt so fein (nur HD-Darstellung)
   sprites/characters/      Figuren (Spieler: wanderer.png, Dorfbewohner: villager_*.png)
   sprites/enemies/         Gegner
   sprites/objects/         Trank, Truhe, Kohlebecken, Startmarker, Fass, Kiste, Laterne,
@@ -46,10 +47,22 @@ assets/
 **Stil:** Licht von oben links, Farben aus den Rampen in `src/shared/palette.js`,
 dunkle farbige Outline statt Schwarz, keine halbtransparenten Kantenpixel.
 
+## HD-Fassungen (`hd/`)
+
+`hd/` spiegelt diesen Ordner mit gleichen Dateinamen, alle Maße verdoppelt: Tile-Zelle
+64×96 (32 px Überhang), Spielerframe 160×144, Herzen 32×32, Schwerthieb 144×144.
+Genutzt werden sie nur in der HD-Darstellung (Start über `Eboria starten.cmd`).
+
+- **Eigene HD-Grafik:** Datei in `hd/` im doppelten Raster ersetzen.
+- **Nur die normale Datei ersetzt:** In HD erscheint sie automatisch kantenglättend verdoppelt,
+  die mitgelieferte HD-Fassung wird dann ignoriert. Erkannt wird das über die Prüfsummen in
+  `manifest.js`, darum dort nichts von Hand ändern.
+- Fehlt `hd/` oder eine Datei darin, wird die normale Grafik verdoppelt.
+
 ## Originale wiederherstellen
 
 `tools/export-assets.html` im Browser öffnen und „Alle als ZIP herunterladen“ klicken.
-Das ZIP enthält `assets/manifest.js` und alle generierten PNGs. Im Ordner `Eboria-RPG`
+Das ZIP enthält `assets/manifest.js` und alle generierten PNGs, auch die in `assets/hd/`. Im Ordner `Eboria-RPG`
 entpacken, dabei werden die Dateien hier überschrieben. Einzelne Originale holt man sich
 aus dem ZIP heraus.
 

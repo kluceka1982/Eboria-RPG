@@ -41,6 +41,14 @@
     S.fillCapsule(hx + dx * 3.2, hy + dy * 3.2, hx + dx * len, hy + dy * len, 1.7, 0.6, R.blade, { contrast: 1.35 });
     // Hohlkehle: helle Mittellinie
     const hi = Palette.color(R.blade, 7);
+    if (S.hd) {
+      // feine Hohlkehle mit Schattenkante, Griffwicklung
+      const at = (t, o) => [hx + dx * t + px * o, hy + dy * t + py * o];
+      S.hair(...at(4.5, 0), ...at(len - 4, 0), hi);
+      S.hair(...at(4.5, 0.55), ...at(len * 0.72, 0.4), Palette.color(R.blade, 2));
+      for (const t of [-1.8, -0.6, 0.6]) S.hair(...at(t, -0.9), ...at(t + 0.5, 0.9), Palette.color(R.belt, 4));
+      return;
+    }
     for (let t = 5; t < len - 3; t += 1) S.set(hx + dx * t, hy + dy * t, hi, 0.75);
   }
 
@@ -79,12 +87,28 @@
       S.fillCapsule(hx, hip, fx, fyy - 4, 2.7, 2.3, R.legs, o);
       S.fillCapsule(fx, fyy - 5, fx, fyy - 1.5, 2.6, 2.6, R.boots, o);
       S.fillEllipse(fx + (dir === 'side' ? 1.5 : 0), fyy - 1, dir === 'side' ? 3.6 : 2.9, 2, R.boots, o);
+      if (S.hd) {
+        // Stiefelschaft, Schnürung, Sohle
+        S.crease(fx - 2.5, fyy - 6.5, fx + 2.5, fyy - 6.5, R.boots, 1.6);
+        S.crease(fx - 2.5, fyy - 6, fx + 2.5, fyy - 6, R.boots, -1.2);
+        if (dir !== 'up') for (const k of [5, 3.8]) S.crease(fx - 1 + (dir === 'side' ? 1 : 0), fyy - k, fx + 1 + (dir === 'side' ? 1 : 0), fyy - k + 0.5, R.boots, 1.3);
+        const toe = dir === 'side' ? 4.5 : 2.5;
+        S.crease(fx - 2.5, fyy + 0.4, fx + toe, fyy + 0.4, R.boots, -1.5);
+      }
     };
 
     const arm = (sx, sy, hx, hy, bias) => {
       const o = { bias: bias || 0 };
       S.fillCapsule(sx, sy, hx, hy, 2.5, 2, R.sleeve, o);
       S.fillEllipse(hx, hy + 0.5, 1.9, 1.9, R.skin, o);
+      if (S.hd) {
+        // Ärmelbund und Finger
+        const L = Math.hypot(hx - sx, hy - sy) || 1, ux = (hx - sx) / L, uy = (hy - sy) / L;
+        const b = L - 1.8, cxA = sx + ux * b, cyA = sy + uy * b;
+        S.crease(cxA - uy * 2, cyA + ux * 2, cxA + uy * 2, cyA - ux * 2, R.sleeve, -1.4);
+        S.crease(cxA - ux * 0.6 - uy * 2, cyA - uy * 0.6 + ux * 2, cxA - ux * 0.6 + uy * 2, cyA - uy * 0.6 - ux * 2, R.sleeve, 1);
+        for (const k of [-0.7, 0.4]) S.crease(hx + k - uy * 0.2, hy + 1, hx + k + ux * 0.6, hy + 1.8, R.skin, -1.1);
+      }
     };
 
     const torso = (w, front) => {
@@ -100,6 +124,16 @@
         S.set(cx, ey, Palette.color(R.guard, 6));
         // Brustplattenkante
         for (let x = -w + 1; x <= w - 1; x++) S.shift(cx + x, sh + 3 + Math.round(Math.abs(x) * 0.3), R.tunic, -1);
+      } else if (S.hd && front && dir === 'down') {
+        // Kragen, Faltenwurf zur Taille, Brustriemen mit Naht und Schnalle
+        S.crease(cx - 2.5, sh + 1, cx, sh + 3.5, R.tunic, -1.6); S.crease(cx + 2.5, sh + 1, cx, sh + 3.5, R.tunic, -1.6);
+        for (const [fx, k] of [[-4.5, 1], [-1.5, -1], [2.5, 1], [5, -1]]) {
+          S.crease(cx + fx, hip - 3.5, cx + fx * 0.8 + k * 0.5, hip - 8, R.tunic, -1);
+          S.crease(cx + fx + 0.5, hip - 3.5, cx + fx * 0.8 + 0.5 + k * 0.5, hip - 7, R.tunic, 0.8);
+        }
+        S.fillPoly([[cx - w + 0.5, sh + 1], [cx - w + 3, sh + 1], [cx + w - 0.5, hip - 4.5], [cx + w - 0.5, hip - 2.5]], R.belt, { index: 2 });
+        S.hair(cx - w + 1.2, sh + 1, cx + w - 1, hip - 3, Palette.color(R.belt, 4));
+        S.fillRect(cx - 1, sh + 5.5, 2, 2, R.guard, { shade: 'bevel', index: 4, bevel: 0.5 });
       } else if (front && dir === 'down') {
         // Brustriemen
         S.line(cx - w + 1, sh + 1, cx + w - 2, hip - 3, Palette.color(R.belt, 1));
@@ -108,6 +142,11 @@
       // Gürtel + Schnalle
       S.fillRect(cx - w + 0.5, hip - 3, (w - 0.5) * 2, 2, R.belt, { shade: 'bevel', index: 2 });
       if (dir !== 'up') S.fillRect(cx + (dir === 'side' ? 2 : -1), hip - 3, 2, 2, R.guard, { index: 5 });
+      if (S.hd) {
+        // Gürtelnaht und gefasste Schnalle
+        for (let x = -w + 1.5; x < w - 1; x += 1.5) S.tint(cx + x, hip - 2.5, R.belt, 1.4);
+        if (dir !== 'up') S.dot(cx + (dir === 'side' ? 2.5 : 0), hip - 2.5, Palette.color(R.belt, 0));
+      }
       if (A.tassets) {
         // Plattenrock: Streifen mit dunklen Fugen und hellem Saum
         S.fillPoly([[cx - w + 0.5, hip - 1], [cx + w - 0.5, hip - 1], [cx + w + 1, hip + 6], [cx - w - 1, hip + 6]], RA, { bias: -1 });
@@ -124,7 +163,11 @@
       S.fillEllipse(x, y + 2.4, 3.2, 2.6, RA, { bias: -1 });
       S.fillEllipse(x, y, 3.9, 3.1, RA, { contrast: 1.3 });
       for (let k = -3; k <= 3; k++) S.shift(x + k, Math.round(y + 2.2 - Math.abs(k) * 0.25), RA, -2);
-      S.set(x + (mirror ? 1 : -1), y - 0.5, Palette.color(R.guard, 5));
+      if (S.hd) {
+        S.dot(x + (mirror ? 1 : -1), y - 0.5, Palette.color(R.guard, 6)); S.dot(x + (mirror ? 1 : -1), y, Palette.color(R.guard, 3));
+        S.crease(x - 3, y + 1.5, x + 3, y + 1.5, RA, 1.2);
+        for (const k of [-2.5, 0, 2.5]) S.tint(x + k, y + 3.6, RA, 1.8);
+      } else S.set(x + (mirror ? 1 : -1), y - 0.5, Palette.color(R.guard, 5));
     };
     const shoulders = (face) => {
       if (A.gorget) {
@@ -134,6 +177,30 @@
       if (!A.pauldrons) return;
       if (face === 'side') pauldron(cx - 0.5, sh + 2, false);
       else { pauldron(cx - B.shoulder + 0.5, sh + 1.5, false); pauldron(cx + B.shoulder - 0.5, sh + 1.5, true); }
+    };
+
+    /** HD-Gesicht: Brauen, Lidschatten, Iris mit Glanzpunkt, Nase, Mund, Wangen. */
+    const faceHD = (face) => {
+      const sk = (i) => Palette.color(R.skin, i), y = head + 2;
+      const brow = bare ? Palette.color(RH, 1) : sk(1), dark = Palette.darken(eye, 0.28);
+      if (face === 'down') {
+        for (const m of [-1, 1]) {
+          const ex = cx + m * 2 - 0.5;
+          S.hair(ex - 0.5, y - 1, ex + 1, y - 1, brow);
+          for (const k of [-0.5, 0, 0.5, 1]) S.dot(ex + k, y - 0.5, sk(1));
+          S.dot(ex - 0.5 + (m > 0 ? 1.5 : 0), y, Palette.color('bone', 5));
+          S.dot(ex, y, eye); S.dot(ex + 0.5, y, dark); S.dot(ex, y + 0.5, Palette.darken(eye, 0.6)); S.dot(ex + 0.5, y + 0.5, dark);
+          S.tint(ex + m * 0.5, y + 1.5, R.skin, 0.6); // Wange
+        }
+        S.dot(cx, y + 1, sk(5)); S.dot(cx - 0.5, y + 1.5, sk(6)); S.dot(cx, y + 1.5, sk(3)); S.dot(cx - 0.5, y + 2, sk(2)); S.dot(cx, y + 2, sk(2));
+        S.hair(cx - 1, y + 3, cx + 0.8, y + 3, sk(1)); S.hair(cx - 0.5, y + 3.5, cx + 0.5, y + 3.5, sk(5));
+      } else {
+        const ex = cx + 4;
+        S.hair(ex - 0.5, y - 1, ex + 1, y - 1, brow);
+        S.dot(ex - 0.5, y - 0.5, sk(1)); S.dot(ex, y - 0.5, sk(1)); S.dot(ex + 0.5, y - 0.5, sk(1));
+        S.dot(ex - 0.5, y, Palette.color('bone', 5)); S.dot(ex, y, eye); S.dot(ex + 0.5, y, dark); S.dot(ex, y + 0.5, dark); S.dot(ex + 0.5, y + 0.5, dark);
+        S.hair(ex, y + 3, ex + 1.5, y + 3, sk(1)); S.dot(ex + 0.5, y + 3.5, sk(5));
+      }
     };
 
     /** Offenes, lockiges Haar ohne Kapuze. */
@@ -152,9 +219,12 @@
         S.fillEllipse(cx - 2.5, head - 0.6, 1.4, 1.1, RH);                        // Stirnlocken
         S.fillEllipse(cx + 2, head - 0.9, 1.2, 1, RH);
         for (let x = -3; x <= 3; x++) S.shift(cx + x, head + 0.6, R.skin, -2);    // Schatten unter dem Haar
-        S.set(cx - 2, head + 2, eye); S.set(cx + 2, head + 2, eye);
-        S.set(cx - 2, head + 3, Palette.darken(eye, 0.45)); S.set(cx + 2, head + 3, Palette.darken(eye, 0.45));
-        S.set(cx, head + 4.6, Palette.color(R.skin, 2));                          // Mund
+        if (S.hd) faceHD('down');
+        else {
+          S.set(cx - 2, head + 2, eye); S.set(cx + 2, head + 2, eye);
+          S.set(cx - 2, head + 3, Palette.darken(eye, 0.45)); S.set(cx + 2, head + 3, Palette.darken(eye, 0.45));
+          S.set(cx, head + 4.6, Palette.color(R.skin, 2));                        // Mund
+        }
       } else if (face === 'side') {
         S.fillEllipse(cx - 1, head + 0.5, B.headR - 0.5, B.headR - 0.3, RH);
         S.fillCapsule(cx - 3, head + 2, cx - 3.5, head + 5.5, 2.4, 1.8, RH);      // Nacken
@@ -163,12 +233,25 @@
         S.fillEllipse(cx - 0.5, head - 2.5, 5, 3, RH);
         S.fillEllipse(cx + 3.5, head - 1, 1.6, 1.2, RH);                          // Stirnlocke
         S.fillEllipse(cx - 0.3, head + 1.8, 1.1, 1.4, R.skin, { bias: -1 });      // Ohr
-        S.set(cx + 4, head + 2, eye);
-        S.set(cx + 4, head + 3, Palette.darken(eye, 0.45));
+        if (S.hd) faceHD('side');
+        else {
+          S.set(cx + 4, head + 2, eye);
+          S.set(cx + 4, head + 3, Palette.darken(eye, 0.45));
+        }
       } else {
         S.fillEllipse(cx, head, B.headR + 0.2, B.headR, RH);
         S.fillCapsule(cx, head + 3, cx, head + 5.5, 3.2, 2.4, RH);
         S.set(cx - 6.5, head + 1.5, Palette.color(R.skin, 3)); S.set(cx + 6.5, head + 1.5, Palette.color(R.skin, 4));
+      }
+      if (S.hd) {
+        // Locken am Umriss: kleine Büschel, damit das Haar nicht wie ein Helm wirkt
+        const back = face === 'side';
+        for (let k = 0; k < 9; k++) {
+          const a = (back ? 150 + k * 22 : 178 + k * 23) * DEG, rr = B.headR - 0.3 + ((k * 37) % 5) * 0.14;
+          const lx = cx + (back ? -0.8 : 0) + Math.cos(a) * rr, ly = head + (back ? 0 : -0.4) + Math.sin(a) * (rr - 0.4);
+          S.fillEllipse(lx, ly, 1.35, 1.2, RH, { bias: (k % 3) - 1, spec: false });
+        }
+        return;
       }
       // Locken: Muster aus hellen und dunklen Pixeln, nur auf Haarpixeln
       for (let y = Math.floor(head - B.headR - 2); y <= head + B.headR + 2; y++) {
@@ -197,14 +280,23 @@
       if (face === 'down') {
         S.fillEllipse(cx, head + 1.6, 4.6, 4.9, R.skin);
         for (let x = -4; x <= 4; x++) { S.shift(cx + x, head - 2, R.skin, -3); S.shift(cx + x, head - 1, R.skin, -2); }
-        S.set(cx - 2, head + 2, eye); S.set(cx + 2, head + 2, eye);
-        S.set(cx - 2, head + 3, Palette.darken(eye, 0.45)); S.set(cx + 2, head + 3, Palette.darken(eye, 0.45));
+        if (S.hd) {
+          faceHD('down');
+          // Kapuzensaum
+          for (let a = 160; a <= 380; a += 5) S.tint(cx + Math.cos(a * DEG) * 5.1, head + 1.4 + Math.sin(a * DEG) * 5.4, R.hood, a < 270 ? 1.5 : 0.8);
+        } else {
+          S.set(cx - 2, head + 2, eye); S.set(cx + 2, head + 2, eye);
+          S.set(cx - 2, head + 3, Palette.darken(eye, 0.45)); S.set(cx + 2, head + 3, Palette.darken(eye, 0.45));
+        }
       } else if (face === 'side') {
         S.fillEllipse(cx + 3, head + 1.6, 3.1, 4.6, R.skin);
         for (let x = 1; x <= 6; x++) S.shift(cx + x, head - 2, R.skin, -3);
         S.fillCapsule(cx + 0.5, head - 4.5, cx + 5.5, head - 2.8, 1.4, 1, R.hood);
-        S.set(cx + 4, head + 2, eye);
-        S.set(cx + 4, head + 3, Palette.darken(eye, 0.45));
+        if (S.hd) faceHD('side');
+        else {
+          S.set(cx + 4, head + 2, eye);
+          S.set(cx + 4, head + 3, Palette.darken(eye, 0.45));
+        }
       } else {
         // Rückseite: Naht der Kapuze
         for (let y = -5; y <= 5; y++) S.shift(cx, head + y, R.hood, -1);

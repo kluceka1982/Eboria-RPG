@@ -201,7 +201,9 @@ textarea {
 
 .preview .controls { margin-left: auto; display: flex; gap: 10px; text-transform: none; letter-spacing: 0; font-weight: normal; color: var(--muted); }
 .preview-wrap { overflow: auto; }
-#preview-canvas { display: block; image-rendering: pixelated; background: #000; }
+#preview-canvas, #preview-hd { display: block; image-rendering: pixelated; background: #000; }
+#preview-canvas[hidden], #preview-hd[hidden] { display: none; }
+.preview-mode { font-size: 11px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; cursor: help; }
 
 /* Ausgänge */
 .exit-row { display: grid; grid-template-columns: 60px 1fr auto; gap: 6px; align-items: center; margin-bottom: 5px; }

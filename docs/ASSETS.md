@@ -13,6 +13,7 @@ farbige Outlines, Lichtringe mit Dithering und halbtransparente Effekte.
 |---|---|
 | `src/shared/palette.js` | Materialrampen (Stein, Moos, Eisen, Stoff, Glut …), je 5–8 Stufen von dunkel nach hell. |
 | `src/shared/pixel-painter.js` | `Surface`: Zeichnen auf Pixelebene ohne Antialiasing. Ellipse, Kapsel, Rechteck und Polygon werden mit Rampe und Lichtrichtung schattiert (Volumen, Reflexlicht, Glanzpunkt). Dazu kommen Rauschtexturen und die selektive Outline. |
+| `src/shared/pixel-painter-hd.js` | `SurfaceHD`: dieselbe Schnittstelle in doppelter Dichte. Koordinaten bleiben gleich, gerastert wird in halben Pixeln, mit feineren Rampen und Materialtexturen (Laub, Rinde, Holz, Stein, Metall, Stoff, Haar …). |
 | `src/shared/character-rig.js` | Baut animierte Figuren aus Körperteilen und Posen. |
 | `src/shared/creature-gen.js` | Prozeduraler Monster-Generator (Seed + Körperbau + Rampen). |
 | `src/shared/sprites.js` | Registriert alle Sprites: Figuren, Gegner, Objekte, Herzen, Schwerthieb. |
@@ -20,7 +21,9 @@ farbige Outlines, Lichtringe mit Dithering und halbtransparente Effekte.
 | `src/shared/lighting.js` | Dunkelheit und Lichtquellen in halber Auflösung mit Bayer-Dithering. |
 | `src/shared/sprite-engine.js` | Sprite-Cache, Spiegeln, Treffer-Silhouetten, PNG-Overrides. |
 | `src/shared/assets.js` | Lädt beim Start die PNGs aus `assets/manifest.js`. |
-| `src/shared/asset-export.js` + `tools/export-assets.html` | Schreibt die generierten Grafiken als PNG-Raster + `manifest.js` (ZIP-Download). |
+| `src/shared/asset-export.js` + `tools/export-assets.html` | Schreibt die generierten Grafiken als PNG-Raster + `manifest.js` (ZIP-Download), normal und HD. |
+| `src/shared/normal-maps.js` | Leitet für HD aus jeder Grafik Oberflächenrichtungen (Normalen) und leuchtende Stellen ab. Dafür gibt es keine eigenen Dateien. |
+| `src/shared/pixi-scene.js` | PixiJS-Szene: Tiles, Figuren, Licht, Schatten, Effekte. Alle Stärken im Block `LOOK`. |
 
 ## Neue Figur erzeugen (ohne Zeichnen)
 
@@ -121,18 +124,46 @@ Neue Figuren, Gegner und Tiles werden zunächst generiert. Damit sie eine eigene
 bekommen, `tools/export-assets.html` öffnen, das ZIP herunterladen und daraus
 `assets/manifest.js` sowie die neuen PNGs übernehmen.
 
+## HD-Grafiken (`assets/hd/`)
+
+Für die HD-Darstellung zeichnen dieselben Generatoren jede Grafik ein zweites Mal in
+doppelter Dichte (`PixelPainter.withDensity(2, …)`). Koordinaten in `character-rig.js`,
+`creature-gen.js`, `sprites.js` und `tileset.js` bleiben gleich. Wo es sich lohnt, gibt es
+eigene HD-Details (Abfrage `s.hd`): Augen, Brauen und Mund, Nieten, Maserung, Grashalme,
+Fugen. Bei Dichte 1 ist das Ergebnis bitgenau wie die klassische Grafik.
+
+`assets/hd/` hat dieselben Dateinamen und Raster wie `assets/`, alle Maße verdoppelt
+(Tile-Zelle 64×96, Spielerframe 160×144). `manifest.js` enthält im Block `hd` für jede
+Datei die Prüfsummen der mitgelieferten normalen und HD-PNG. Beim Laden in HD gilt:
+
+1. **Eigene HD-PNG** (Prüfsumme weicht ab): wird verwendet.
+2. **Eigene normale PNG**, HD-Datei unverändert: die normale Datei gewinnt und wird mit
+   **Scale2x** kantenglättend verdoppelt, damit der Austausch auch in HD sichtbar ist.
+3. HD-Datei fehlt oder passt nicht ins Raster: ebenfalls Scale2x der normalen Grafik.
+4. Einträge `override` / `image` in `data/` werden in HD immer per Scale2x verdoppelt.
+
+Die Konsole meldet beim Start z. B. `[Assets] 52 HD-PNGs, 1 verdoppelt: …`.
+Normalen und Glühen entstehen automatisch: helle, warme Pixel (Flammen, Fenster, Glut) und
+kalte bläuliche (Runen, Irrlichter) leuchten. Wer selbst zeichnet, braucht dafür nichts zu tun.
+
+Nach Änderungen an Generatoren oder `data/` neu exportieren (`tools/export-assets.html`):
+Das ZIP enthält `assets/`, `assets/hd/` und das Manifest mit neuen Prüfsummen.
+
 ## Eigene PNG-Grafiken einsetzen
 
 **Einfachster Weg:** die passende Datei in `assets/` im gleichen Raster überschreiben.
 Raster, Ordner und Frame-Zuordnung stehen in `assets/README.md` und `assets/manifest.js`.
 Fehlt ein Bild oder lädt es nicht, verwendet das Spiel automatisch die generierte
 Grafik. PNGs funktionieren auch beim Start per Doppelklick (`file://`).
+Für HD eine Datei in `assets/hd/` mit doppelten Maßen ersetzen (siehe oben). Wer nur die
+normale PNG ersetzt, sieht sie in HD automatisch verdoppelt.
 
 Ladereihenfolge beim Start (Spiel und Editor warten darauf, bevor die Welt geladen wird):
 
 1. generierte Grafiken
 2. PNGs aus `assets/manifest.js`
 3. einzelne Einträge `override` / `image` in `data/` (siehe unten), die gewinnen
+4. nur in HD: Fassungen aus `assets/hd/` nach den Regeln oben
 
 Originale wiederherstellen: `tools/export-assets.html` öffnen, ZIP herunterladen und im
 Projektordner entpacken.
@@ -161,7 +192,7 @@ override: {
 ```
 
 **Stilregeln für eigene Assets:**
-- Tile-Größe 32 px
+- Tile-Größe 32 px (in `assets/hd/` 64 px, Outline dort 1 HD-Pixel breit)
 - Licht von oben links
 - Farben aus den Rampen in `palette.js`
 - dunkle, farbige Outline statt Schwarz

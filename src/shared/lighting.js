@@ -14,6 +14,11 @@
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
   const AMBIENT_COLOR = [7, 5, 16];
 
+  /** Flackerfaktor einer Lichtquelle (1 = ruhig); auch für PixiScene. */
+  function flicker(L, time) {
+    return L.flicker ? 1 + L.flicker * (Math.sin(time * 9.1 + L.x) * 0.5 + Math.sin(time * 23.7 + L.y) * 0.35) : 1;
+  }
+
   class LightLayer {
     constructor(w, h, scale) {
       this.w = w; this.h = h;
@@ -42,7 +47,7 @@
       lum.fill(0); cr.fill(0); cg.fill(0); cb.fill(0);
       for (const L of lights) {
         if (!L || !(L.radius > 0)) continue;
-        const fl = L.flicker ? 1 + L.flicker * (Math.sin(time * 9.1 + L.x) * 0.5 + Math.sin(time * 23.7 + L.y) * 0.35) : 1;
+        const fl = flicker(L, time);
         const inten = (L.intensity == null ? 1 : L.intensity) * fl;
         const r = (L.radius * (L.flicker ? 0.97 + 0.03 * fl : 1)) / scale;
         const cx = L.x / scale, cy = L.y / scale;
@@ -94,5 +99,5 @@
     }
   }
 
-  Eboria.Shared.Lighting = { LightLayer };
+  Eboria.Shared.Lighting = { LightLayer, flicker };
 })();

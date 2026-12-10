@@ -19,7 +19,6 @@
   const { Enemy, WorldObject, Npc } = Eboria.Game.Entities;
   const Collision = Eboria.Game.Collision;
   const T = C.TILE;
-  const LAYER_CACHE_MAX = 6; // große Räume erzeugen große Canvases
 
   class WorldState {
     constructor(world) {
@@ -90,17 +89,6 @@
       game.npcSolids = (game.npcs || []).map((n) => Object.assign(n.box(), { owner: n }));
     },
 
-    /** Ebenen eines Raums aus dem Cache (höchstens LAYER_CACHE_MAX Räume, LRU). */
-    layersFor(game, room) {
-      const cache = game.layerCache;
-      let layers = cache.get(room.id);
-      if (layers) { cache.delete(room.id); cache.set(room.id, layers); return layers; }
-      layers = RoomRenderer.buildLayers(room);
-      cache.set(room.id, layers);
-      while (cache.size > LAYER_CACHE_MAX) cache.delete(cache.keys().next().value);
-      return layers;
-    },
-
     /** Raum betreten und Spieler an (x,y) platzieren. */
     enterRoom(game, roomId, x, y, preferAxis) {
       const room = game.ws.room(roomId);
@@ -109,7 +97,7 @@
       const st = game.ws.state(roomId);
       game.ws.discover(roomId);
       game.room = room;
-      game.layers = World.layersFor(game, room);
+      game.tileLights = RoomRenderer.tileLights(room);
 
       game.enemies = [];
       game.objects = [];

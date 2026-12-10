@@ -40,6 +40,8 @@
 
   class Surface {
     constructor(w, h) {
+      // Innerhalb von PixelPainter.withDensity(2, …) entsteht eine SurfaceHD
+      if (Surface.impl) return new Surface.impl(w, h);
       this.w = w | 0;
       this.h = h | 0;
       this.data = new Uint8ClampedArray(this.w * this.h * 4);
@@ -372,6 +374,8 @@
       return cv;
     }
   }
+
+  Surface.impl = null; // siehe pixel-painter-hd.js
 
   Eboria.Shared.PixelPainter = { Surface, valueNoise, LIGHT: L };
 })();

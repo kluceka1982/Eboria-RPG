@@ -25,12 +25,16 @@
   <ul id="messages" hidden></ul>
 
   <!-- Reihenfolge ist wichtig: Namespace → Konstanten → gemeinsame Module → Daten → Spiel -->
+  <!-- HD-Darstellung; fehlt die Datei, zeichnet das Spiel klassisch mit Canvas -->
+  <script src="vendor/pixi.min.js"></script>
+
   <script src="src/shared/namespace.js"></script>
   <script src="src/shared/constants.js"></script>
   <script src="src/shared/util.js"></script>
   <script src="src/shared/storage.js"></script>
   <script src="src/shared/palette.js"></script>
   <script src="src/shared/pixel-painter.js"></script>
+  <script src="src/shared/pixel-painter-hd.js"></script>
   <script src="src/shared/sprite-engine.js"></script>
   <script src="src/shared/character-rig.js"></script>
   <script src="src/shared/creature-gen.js"></script>
@@ -42,6 +46,9 @@
   <script src="src/shared/map-schema.js"></script>
   <script src="src/shared/world-layout.js"></script>
   <script src="src/shared/room-renderer.js"></script>
+  <script src="src/shared/normal-maps.js"></script>
+  <script src="src/shared/pixi-shaders.js"></script>
+  <script src="src/shared/pixi-scene.js"></script>
 
   <script src="data/tileset.js"></script>
   <script src="data/entity-types.js"></script>
@@ -60,6 +67,7 @@
   <script src="src/game/combat.js"></script>
   <script src="src/game/world.js"></script>
   <script src="src/game/renderer.js"></script>
+  <script src="src/game/pixi-renderer.js"></script>
   <script src="src/game/map-view.js"></script>
   <script src="src/game/hud.js"></script>
   <script src="src/game/game.js"></script>

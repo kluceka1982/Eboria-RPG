@@ -40,19 +40,20 @@
 
   /* ---------------- Raster ---------------- */
 
-  function sheetGrid(sheet) {
+  // d = Dichte (1 normal, 2 HD): gleiche Raster, d-fache Pixelmaße
+  function sheetGrid(sheet, d) {
     const names = Object.keys(sheet.anims).filter((n) => sheet.anims[n].length);
     const cols = Math.max(1, ...names.map((n) => sheet.anims[n].length));
-    const [cv, ctx] = makeCanvas(cols * sheet.frameW, names.length * sheet.frameH);
+    const [cv, ctx] = makeCanvas(cols * sheet.frameW * d, names.length * sheet.frameH * d);
     const anims = {};
     names.forEach((n, row) => {
-      sheet.anims[n].forEach((f, i) => ctx.drawImage(f, i * sheet.frameW, row * sheet.frameH));
+      sheet.anims[n].forEach((f, i) => ctx.drawImage(f, i * sheet.frameW * d, row * sheet.frameH * d));
       anims[n] = [row, sheet.anims[n].length];
     });
     return { cv, anims };
   }
 
-  function framesGrid(groups) {
+  function framesGrid(groups, d) {
     const keys = Object.keys(groups);
     const fw = Math.max(...keys.map((k) => groups[k][0].width));
     const fh = Math.max(...keys.map((k) => groups[k][0].height));
@@ -63,19 +64,19 @@
       groups[k].forEach((f, i) => ctx.drawImage(f, i * fw, row * fh));
       rows[k] = [row, groups[k].length];
     });
-    return { cv, frameW: fw, frameH: fh, keys: rows };
+    return { cv, frameW: fw / d, frameH: fh / d, keys: rows };
   }
 
-  function tileGrid(def) {
+  function tileGrid(def, d) {
     const set = Tileset.images.get(def.id);
     const forms = Tileset.formsOf(def); // normal | face/top (Mauern) | m0–m15 (verbindende Tiles)
     const cols = Math.max(1, ...forms.map((f) => set[f].length));
-    const [cv, ctx] = makeCanvas(cols * T, forms.length * (T + OY));
+    const [cv, ctx] = makeCanvas(cols * T * d, forms.length * (T + OY) * d);
     forms.forEach((form, row) => {
       set[form].forEach((v, c) => {
-        const y0 = row * (T + OY);
-        if (v.over) ctx.drawImage(v.over, c * T, y0 + OY - v.over.height);
-        ctx.drawImage(v.base, c * T, y0 + OY);
+        const y0 = row * (T + OY) * d;
+        if (v.over) ctx.drawImage(v.over, c * T * d, y0 + OY * d - v.over.height);
+        ctx.drawImage(v.base, c * T * d, y0 + OY * d);
       });
     });
     return { cv, forms };
@@ -83,7 +84,7 @@
 
   /* ---------------- Manifest-Text ---------------- */
 
-  function manifestText(sprites, tiles) {
+  function manifestText(sprites, tiles, sums) {
     const L = [];
     L.push('/*');
     L.push(' * Asset-Manifest – welche PNG-Datei welche Grafik ersetzt.');
@@ -121,6 +122,14 @@
       L.push(`    { id: ${t.id}, file: ${q(t.file)}, forms: [${t.forms.map(q).join(', ')}] }, // ${t.name}`);
     }
     L.push('  ],');
+    if (sums) {
+      L.push('');
+      L.push('  // Prüfsummen der mitgelieferten Dateien: [normal, assets/hd/]. Daran erkennt das Spiel');
+      L.push('  // ausgetauschte PNGs. Beim Austauschen NICHT anpassen.');
+      L.push('  hd: {');
+      for (const [file, [a, b]] of Object.entries(sums)) L.push(`    ${q(file)}: [${q(a)}, ${q(b)}],`);
+      L.push('  },');
+    }
     L.push('};');
     L.push('');
     return L.join('\n');
@@ -182,6 +191,28 @@
      * @returns {{files: {path:string, data:Uint8Array, canvas?:HTMLCanvasElement, label:string}[]}}
      */
     build() {
+      const normal = this.collect(1);
+      // Dieselben Generatoren noch einmal in doppelter Dichte
+      const { PixelPainter, Sprites, Assets } = Eboria.Shared;
+      const hd = PixelPainter.withDensity(2, () => {
+        Tileset.init(Eboria.Data.tileset);
+        Sprites.ready = false;
+        Sprites.init();
+        return this.collect(2);
+      });
+      const sums = {};
+      normal.files.forEach((f, i) => {
+        sums[f.path] = [Assets.checksum(f.data), Assets.checksum(hd.files[i].data)];
+        hd.files[i].path = Assets.hdPath(f.path);
+      });
+      const text = manifestText(normal.sprites, normal.tiles, sums);
+      const files = normal.files.concat(hd.files);
+      files.unshift({ path: 'assets/manifest.js', data: new TextEncoder().encode(text), text, label: 'manifest.js' });
+      return { files };
+    },
+
+    /** Registrierte Grafiken als PNG-Raster in Dichte d einsammeln. */
+    collect(d) {
       const files = [];
       const sprites = [];
       const seen = new Set();
@@ -192,7 +223,7 @@
         if (!v || seen.has(v)) continue; // Aliase (Gegner = Figur) nur einmal
         seen.add(v);
         if (v instanceof SpriteEngine.Sheet) {
-          const g = sheetGrid(v);
+          const g = sheetGrid(v, d);
           const file = pathFor(key);
           sprites.push({ key, kind: 'sheet', file, frameW: v.frameW, frameH: v.frameH, ox: v.ox, oy: v.oy, anims: g.anims });
           files.push({ path: file, canvas: g.cv, label: key });
@@ -207,7 +238,7 @@
         }
       }
       for (const [group, members] of Object.entries(frameGroups)) {
-        const g = framesGrid(members);
+        const g = framesGrid(members, d);
         const file = pathFor(group);
         sprites.push({ kind: 'frames', file, frameW: g.frameW, frameH: g.frameH, keys: g.keys });
         files.push({ path: file, canvas: g.cv, label: group });
@@ -216,16 +247,14 @@
       const tiles = [];
       for (const def of Tileset.list()) {
         if (!Tileset.images.get(def.id)) continue;
-        const g = tileGrid(def);
+        const g = tileGrid(def, d);
         const file = 'assets/tiles/' + (def.key || 'tile_' + def.id) + '.png';
         tiles.push({ id: def.id, file, forms: g.forms, name: def.name || '' });
         files.push({ path: file, canvas: g.cv, label: 'tile ' + def.id + ' ' + (def.key || '') });
       }
 
       for (const f of files) f.data = pngBytes(f.canvas);
-      const text = manifestText(sprites, tiles);
-      files.unshift({ path: 'assets/manifest.js', data: new TextEncoder().encode(text), text, label: 'manifest.js' });
-      return { files };
+      return { files, sprites, tiles };
     },
 
     zip,

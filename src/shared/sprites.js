@@ -49,6 +49,15 @@
           S.fillRect(4, 8, 24, 8, 'wood', { shade: 'cylH' });                    // gewölbter Deckel
         }
         for (const bx of [7, 23]) S.fillRect(bx, open ? 5 : 8, 3, open ? 23 : 20, 'iron', { shade: 'cylV' }); // Eisenbänder
+        if (S.hd) {
+          for (const bx of [7, 23]) {
+            for (const y of open ? [6, 11, 17, 21, 26] : [9, 13.5, 17, 21, 26]) {                // Nieten
+              S.dot(bx + 1, y, Palette.color('iron', 7)); S.dot(bx + 1.5, y, Palette.color('iron', 5)); S.dot(bx + 1, y + 0.5, Palette.color('iron', 3)); S.dot(bx + 1.5, y + 0.5, Palette.color('iron', 1));
+            }
+            S.tintRect(bx - 0.5, 16, 0.5, 12, 'wood', -1.5); S.tintRect(bx + 3, 16, 0.5, 12, 'wood', -1.5);
+          }
+          for (const x of [4, 27]) for (const y of [16, 26]) S.fillRect(x - (x > 9 ? 1 : 0), y, 2, 2, 'iron', { shade: 'bevel', index: 4, bevel: 0.5 }); // Eckbeschläge
+        }
         if (!open) S.fillRect(14, 13, 5, 6, 'gold', { shade: 'bevel', index: 4 });      // Schloss
         S.outline({ factor: 0.3 });
         if (!open) S.set(16, 16, Palette.color('gold', 0));
@@ -97,11 +106,12 @@
       const sheet = new SpriteEngine.Sheet({ frameW: 24, frameH: 32, ox: 12, oy: 29 });
       const S = new Surface(24, 32);
       S.fillEllipse(13, 29, 10, 2.5, 'clothDark', { index: 0, alpha: 0.5 });
-      S.fillRect(3, 9, 18, 19, 'wood', { shade: 'cylV', contrast: 1.15 });
+      S.fillRect(3, 9, 18, 19, 'wood', { shade: 'cylV', contrast: 1.15, grain: 'v' });
       // bauchige Mitte
-      S.fillRect(2, 13, 20, 11, 'wood', { shade: 'cylV', contrast: 1.15 });
+      S.fillRect(2, 13, 20, 11, 'wood', { shade: 'cylV', contrast: 1.15, grain: 'v' });
       for (let x = 5; x < 20; x += 4) for (let y = 10; y < 27; y++) S.shift(x, y, 'wood', -1);
       for (const hy of [11, 25]) S.fillRect(2, hy, 20, 2, 'iron', { shade: 'cylV' });
+      if (S.hd) for (const hy of [11, 25]) for (let x = 4; x < 21; x += 4) { S.dot(x, hy + 0.5, Palette.color('iron', 7)); S.dot(x + 0.5, hy + 1, Palette.color('iron', 1)); }
       S.fillEllipse(12, 9, 9, 3, 'wood', { index: 4 });
       S.fillEllipse(12, 9, 6.5, 1.8, 'wood', { index: 2 });
       S.outline({ factor: 0.3 });
@@ -112,12 +122,16 @@
       const sheet = new SpriteEngine.Sheet({ frameW: 28, frameH: 30, ox: 14, oy: 27 });
       const S = new Surface(28, 30);
       S.fillEllipse(15, 27, 12, 2.5, 'clothDark', { index: 0, alpha: 0.5 });
-      S.fillPoly([[3, 11], [7, 6], [25, 6], [25, 11]], 'wood', { index: 5 });     // Deckel (Aufsicht)
-      S.fillRect(3, 11, 22, 15, 'wood', { shade: 'bevel', index: 3 });           // Front
+      S.fillPoly([[3, 11], [7, 6], [25, 6], [25, 11]], 'wood', { index: 5, tex: true });     // Deckel (Aufsicht)
+      S.fillRect(3, 11, 22, 15, 'wood', { shade: 'bevel', index: 3, tex: true });           // Front
       S.fillRect(3, 11, 22, 2, 'wood', { index: 5 });
       S.fillRect(3, 24, 22, 2, 'wood', { index: 1 });
       for (let t = 0; t <= 1; t += 0.04) S.fillRect(4 + t * 18, 12 + t * 11, 2, 2, 'wood', { index: 2 }); // Strebe
       for (const x of [3, 23]) S.fillRect(x, 11, 2, 15, 'wood', { index: 2 });
+      if (S.hd) {
+        for (const y of [16, 20]) { S.tintRect(5, y, 18, 0.5, 'wood', -1.5); S.tintRect(5, y + 0.5, 18, 0.5, 'wood', 0.8); } // Brettfugen
+        for (const x of [3.5, 23.5]) for (const y of [12, 24.5]) { S.dot(x, y, Palette.color('iron', 6)); S.dot(x + 0.5, y + 0.5, Palette.color('iron', 1)); }
+      }
       S.outline({ factor: 0.3 });
       return sheet.add('idle', [S.toCanvas()]);
     },
@@ -147,7 +161,7 @@
       const S = new Surface(64, 58);
       S.fillEllipse(33, 54, 29, 3, 'clothDark', { index: 0, alpha: 0.5 });
       for (const px of [6, 57]) S.fillRect(px, 14, 3, 40, 'wood', { shade: 'cylV' });   // Pfosten
-      S.fillRect(4, 38, 56, 15, 'wood', { shade: 'bevel', index: 3 });                  // Theke
+      S.fillRect(4, 38, 56, 15, 'wood', { shade: 'bevel', index: 3, tex: true, grain: 'v' }); // Theke
       for (let x = 8; x < 60; x += 8) for (let y = 39; y < 52; y++) S.shift(x, y, 'wood', -1);
       S.fillRect(3, 36, 58, 3, 'wood', { shade: 'cylH', bias: 1 });                    // Thekenbrett
       // Waren: Äpfel, Kohl, Brot
@@ -170,6 +184,7 @@
       S.fillEllipse(17, 37, 6, 1.8, 'clothDark', { index: 0, alpha: 0.5 });
       S.fillRect(14.5, 8, 3, 29, 'wood', { shade: 'cylV' });
       S.fillPoly([[3, 7], [25, 7], [29, 12], [25, 17], [3, 17]], 'wood', { index: 4 });
+      if (S.hd) for (const [y, a, b] of [[9, 4, 12], [11.5, 16, 27], [14.5, 3, 9], [15.5, 14, 24]]) S.crease(a, y, b, y + 0.3, 'wood', -0.9); // Maserung
       for (let x = 4; x < 28; x++) { S.shift(x, 7, 'wood', 1); S.shift(x, 16, 'wood', -2); }
       for (const [x, w] of [[6, 5], [12, 7], [6, 9]]) S.fillRect(x, w === 7 ? 10 : w === 5 ? 10 : 13, w, 1, 'wood', { index: 1 });
       S.fillRect(14, 13, 8, 1, 'wood', { index: 1 });
@@ -215,6 +230,24 @@
 
   /* ---------------- Schwerthieb (3 Frames je Richtung) ---------------- */
 
+  /** HD-Hieb: Sichel, je Pixel einmal gerechnet (Schweif läuft aus, Schneide hell). */
+  function slashHD(S, base, a0, a1, f, sign) {
+    for (let Y = 0; Y < S.ph; Y++) {
+      for (let X = 0; X < S.pw; X++) {
+        const x = (X + 0.5) / S.d - 36, y = (Y + 0.5) / S.d - 36, r = Math.hypot(x, y);
+        let a = (Math.atan2(y, x) / DEG - base) * sign;
+        a = ((a % 360) + 540) % 360 - 180;
+        const t = (a - a0) / (a1 - a0);
+        if (t < 0 || t > 1) continue;
+        const r0 = 15 + (1 - t) * 4, r1 = 18 + t * 12, e = (r - r0) / (r1 - r0);
+        if (e < 0 || e > 1) continue;
+        const streak = 0.75 + 0.25 * Math.sin(r * 3.1);
+        const alpha = Math.ceil((0.15 + 0.85 * t) * (e > 0.82 ? 1 : 0.2 + e * 0.6 * streak) * (f === 2 ? 0.7 : 1) * 8) / 8;
+        S.dot(X / S.d, Y / S.d, e > 0.82 ? [255, 250, 230, 255] : [170, 200, 230, 255], Math.min(0.95, alpha));
+      }
+    }
+  }
+
   function slashFrames(dir) {
     const base = { down: 90, up: -90, right: 0, left: 180 }[dir];
     // Bogensegmente je Frame (relativ zur Blickrichtung)
@@ -223,6 +256,7 @@
     for (let f = 0; f < 3; f++) {
       const S = new Surface(72, 72);
       const [a0, a1] = arcs[f];
+      if (S.hd) { slashHD(S, base, a0, a1, f, dir === 'left' || dir === 'up' ? -1 : 1); frames.push(S.toCanvas()); continue; }
       for (let a = a0; a <= a1; a += 1.5) {
         const t = (a - a0) / (a1 - a0); // 0 = Schweif, 1 = Spitze
         const ang = (base + (dir === 'left' || dir === 'up' ? -a : a)) * DEG;

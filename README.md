@@ -7,15 +7,20 @@ separaten Karteneditor. Beide verwenden dasselbe versionierte JSON-Kartenformat.
 Es gibt kein Backend, keinen Build-Schritt und keine externen URLs. Alle Grafiken
 liegen als austauschbare PNGs in `assets/`.
 
+Über einen kleinen lokalen Server (`Eboria starten.cmd`) läuft das Spiel **in HD**:
+1280×720 mit doppelt so fein gezeichneten Grafiken und modernem Licht über PixiJS.
+Per Doppelklick auf `index.html` läuft es wie bisher in der klassischen 640×360-Grafik.
+
 ## Technische Entscheidungen
 
 | Thema | Entscheidung |
 |---|---|
-| Interne Auflösung | **640×360** (16:9). Ganzzahlig skaliert in echten Gerätepixeln: 3× bei 1080p, 4× bei 1440p, 6× bei 4K. `image-rendering: pixelated` und `imageSmoothingEnabled = false` |
-| Tiles | **32×32 px**, ein Bildschirm = **20×10 Tiles** (640×320) + 40 px HUD-Leiste. Räume sind frei wählbar groß: **8×6 bis 80×60 Tiles** je Raum |
-| Optik | 2D-Pixelkunst im Stil der 32-Bit-Ära (PSX/Saturn): Materialrampen, schattierte 32–48-px-Sprites, farbige Outlines, Licht mit Dithering, Partikel, Transparenz |
-| Grafiken | Prozedural erzeugt (eigene Pixel-Engine) und als PNGs in `assets/` abgelegt; Datei überschreiben = Grafik austauschen. Fehlt ein PNG, wird die Grafik beim Start erzeugt |
-| Technik | Vanilla JavaScript + Canvas 2D. Klassische `<script>`-Dateien mit Namespace `window.Eboria`, damit das Spiel per **Doppelklick** (`file://`) läuft (ES-Module und `fetch()` werden dort vom Browser blockiert) |
+| Interne Auflösung | **HD 1280×720** über den lokalen Server, **Klassisch 640×360** per Doppelklick oder als Rückfall. Beide zeigen denselben Bildausschnitt. Ganzzahlig skaliert in echten Gerätepixeln (Klassisch: 3× bei 1080p, 4× bei 1440p, 6× bei 4K). Bei ungeraden Faktoren verhindert in HD ein Skalierungs-Shader ungleich breite Pixel |
+| Tiles | **32×32 px** (in HD 64×64 px), ein Bildschirm = **20×10 Tiles** (640×320) + 40 px HUD-Leiste. Räume sind frei wählbar groß: **8×6 bis 80×60 Tiles** je Raum. Die Spiellogik rechnet immer in 32er-Einheiten |
+| Optik | 2D-Pixelkunst im Stil der 32-Bit-Ära (PSX/Saturn): Materialrampen, schattierte 32–48-px-Sprites, farbige Outlines, Licht mit Dithering, Partikel, Transparenz. In HD zusätzlich weiches farbiges Licht mit Oberflächenrelief, Lichtkanten und Schlagschatten an Figuren, Glühen, bewegtes Wasser, wiegende Baumkronen, ziehender Nebel, Vignette, Blende beim Raumwechsel und sich auflösende Gegner |
+| Grafiken | Prozedural erzeugt (eigene Pixel-Engine) und als PNGs in `assets/` abgelegt, HD-Fassungen doppelt so fein in `assets/hd/`. Datei überschreiben = Grafik austauschen. Fehlt ein PNG, wird die Grafik beim Start erzeugt |
+| Technik | Vanilla JavaScript, Canvas 2D und **PixiJS 8** (WebGL2, `vendor/pixi.min.js`, globales `PIXI`, kein Build-Schritt). Klassische `<script>`-Dateien mit Namespace `window.Eboria`, damit das Spiel auch per **Doppelklick** (`file://`) läuft (ES-Module und `fetch()` werden dort vom Browser blockiert) |
+| Renderer | `src/game/main.js` wählt HD. Klassisch gilt bei `file://`, fehlendem PixiJS oder WebGL2, Fehler beim Start, verlorenem Grafikkontext oder `?renderer=canvas`. Die Leiste zeigt „HD 1280×720“ oder „Klassisch 640×360 · 3×“, der Tooltip nennt den Grund |
 | Spiellogik | Feste 60 Hz (Accumulator), Rendering per `requestAnimationFrame` |
 | Kamera | Räume bis Bildschirmgröße stehen still (kleinere mittig). Größere Räume scrollen mit dem Spieler, die Kamera hält am Raumrand. Am Raumrand wird direkt in den verbundenen Raum gewechselt |
 | Daten | Karten, Tileset, Gegner- und Objekttypen sowie Figuren liegen als reine Daten in `data/` |
@@ -33,6 +38,7 @@ src/shared/             gemeinsamer Code für Spiel UND Editor
   storage.js              abgesicherter LocalStorage-Zugriff
   palette.js              Materialrampen
   pixel-painter.js        Pixel-Zeichenprimitive mit Schattierung + Outline
+  pixel-painter-hd.js     dieselben Primitive in doppelter Dichte (feinere Rampen, Materialtexturen)
   sprite-engine.js        Sprite-Sheets, Cache, Spiegeln, Silhouetten, PNG-Overrides
   assets.js               lädt die PNGs aus assets/manifest.js
   asset-export.js         generierte Grafiken → PNG-Raster + manifest.js (ZIP)
@@ -45,7 +51,10 @@ src/shared/             gemeinsamer Code für Spiel UND Editor
   particles.js            Partikel (Funken, Nebel, Staub, Treffer)
   map-schema.js           Prüfen/Normalisieren/Migrieren des Kartenformats
   world-layout.js         Räume automatisch aus den Ausgängen anordnen + Miniaturen (Karten)
-  room-renderer.js        zeichnet Räume (Spiel und Editor-Vorschau)
+  room-renderer.js        zeichnet Räume (Spiel und Editor-Vorschau), Tile-Auswahl, Lichter, Zeichenliste
+  normal-maps.js          Oberflächenrichtungen (Normalen) und Glühen aus den Grafiken (HD)
+  pixi-shaders.js         WebGL-Shader: Licht, Wasser, Nebel, Glühen, Vignette, Skalierung (HD)
+  pixi-scene.js           PixiJS-Szene für Spiel und Editor-Vorschau, LOOK-Block mit allen Effektstärken
 src/game/               nur Spiel
   config.js               zentrale Tastenbelegung + Gameplay-Werte
   input.js                Tastatur → Aktionen, Richtungs-Stack
@@ -54,11 +63,12 @@ src/game/               nur Spiel
   enemy-ai.js             Verhalten (wander, chase, stroll für Dorfbewohner)
   combat.js               Angriffsphasen, Treffer, Schaden, Rückstoß
   world.js                Weltzustand, Raumwechsel, Beute
-  renderer.js             Zeichnen der Szene
+  renderer.js             Zeichenliste der Szene + klassischer Canvas-Renderer
+  pixi-renderer.js        HD-Renderer (PixiJS): Blende beim Raumwechsel, Auflösen besiegter Gegner
   map-view.js             Spielerkarte: HUD-Minimap + Weltkarte (M), nur entdeckte Räume
   hud.js                  Herzen, Hinweise, Pause/Tod/Fehler
   game.js                 Spielschleife, Zustände, Kamera, Dialoge
-  main.js                 Start, Kartenquelle, Skalierung
+  main.js                 Start, Kartenquelle, Skalierung, Wahl HD/Klassisch
 src/editor/             nur Editor
   editor-state.js         Arbeitsstand, Undo/Redo, Autosave
   room-list.js            Räume verwalten, Raum-Eigenschaften, Raumgröße, Dialog „Neuer Raum“
@@ -68,7 +78,7 @@ src/editor/             nur Editor
   inspector.js            Auswahl-Panel (Typ, Position, Text für Dorfbewohner/Schilder)
   connections.js          Ausgänge + Prüfliste
   world-map.js            Weltübersicht aller Räume (Klick wählt Raum)
-  preview.js              Vorschau im Spielmaßstab
+  preview.js              Vorschau im Spielmaßstab (HD, Rückfall auf Klassisch)
   io.js                   Import/Export, LocalStorage, „Im Spiel testen“
   editor-main.js          Start + Tastenkürzel
 data/                   reine Daten
@@ -77,7 +87,12 @@ data/                   reine Daten
   characters.js           Figuren-Definitionen
   world.js                Beispielwelt (Dorf 60×30 + 5 verbundene Bildschirme)
 assets/                 alle Grafiken als PNG + manifest.js (austauschbar, siehe assets/README.md)
+assets/hd/              dieselben Grafiken doppelt so fein (nur HD)
+vendor/                 pixi.min.js (PixiJS 8.23.0, MIT-Lizenz in pixi.LICENSE.txt)
 tools/export-assets.html  Grafiken neu exportieren / Originale wiederherstellen (ZIP)
+tools/serve.py          lokaler Server für HD (nur 127.0.0.1:8765)
+Eboria starten.cmd      Server starten + Spiel öffnen
+Editor starten.cmd      Server starten + Editor öffnen
 docs/MAP_FORMAT.md      Kartenformat v2
 docs/ASSETS.md          Pixel-Engine, eigene Figuren/Tiles, PNG-Override
 ```
@@ -88,10 +103,18 @@ und keine Karteninformation steckt im Spielcode.
 
 ## Starten
 
-1. Den Ordner `Eboria-RPG` lokal speichern bzw. entpacken.
-2. **Spiel:** `index.html` doppelklicken. Es öffnet sich im Standardbrowser (Chrome, Edge oder Firefox) mit der Beispielwelt.
-3. **Editor:** `editor.html` doppelklicken. Er funktioniert auch ohne vorherigen Start des Spiels.
-4. Optional, falls ein Browser `file://` einschränkt: einen beliebigen statischen Server im Ordner starten, z. B. `python -m http.server 8765`, und `http://localhost:8765/` öffnen. Nötig ist das nicht.
+1. Den Ordner `Eboria-RPG` lokal speichern bzw. entpacken. Für HD wird **Python 3** gebraucht (python.org).
+2. **Spiel in HD:** `Eboria starten.cmd` doppelklicken. Das startet einen kleinen Server unter
+   `http://127.0.0.1:8765` (nur von diesem Rechner erreichbar) und öffnet das Spiel im Standardbrowser
+   (aktuelles Chrome, Edge oder Firefox). Das schwarze Fenster offen lassen, Schließen beendet den Server.
+   Läuft er schon, wird nur der Browser geöffnet.
+3. **Editor:** `Editor starten.cmd` doppelklicken (derselbe Server). Er funktioniert auch ohne vorherigen Start des Spiels.
+4. **Ohne Python:** `index.html` bzw. `editor.html` doppelklicken. Alles funktioniert gleich, nur in der klassischen 640×360-Grafik.
+5. Klassische Grafik trotz Server: `http://127.0.0.1:8765/index.html?renderer=canvas`.
+
+**Einmaliger Umzug:** Der Browser speichert Editor-Stand und entdeckte Karte getrennt je Adresse.
+Wer bisher per Doppelklick gearbeitet hat, sichert den Stand dort einmal mit „Export JSON“ und
+importiert die Datei im Editor unter `http://127.0.0.1:8765/editor.html`.
 
 **Steuerung im Spiel** (anpassbar in `src/game/config.js`):
 
@@ -130,6 +153,24 @@ und keine Karteninformation steckt im Spielcode.
 Der Editor speichert den Arbeitsstand automatisch im LocalStorage. Für Sicherungen
 und zum Weitergeben exportierst du die Welt.
 
+## HD-Grafik und Effekte
+
+- **Gleiche Welt, feiner gezeichnet:** Figuren, Gegner, Objekte und Tiles entstehen aus
+  denselben Generatoren in doppelter Dichte (`assets/hd/`). Motive, Farben und Fußpunkte
+  bleiben, Konturen, Schattierung und Details (Gesichter, Nieten, Maserung) werden feiner.
+- **Licht:** dieselben Lichtquellen und dieselbe Dunkelheit (`ambient`) wie in der klassischen
+  Grafik, aber weich und farbig. Figuren werden von der Seite der Lichtquelle beleuchtet und
+  werfen Schlagschatten, Stein, Dächer und Mauern bekommen Relief, Flammen, Fenster und Runen glühen.
+- **Bewegung:** Wasser bewegt sich, Eichen wiegen sich (`fx` in `data/tileset.js`), Nebelräume
+  haben ziehenden Nebel, Raumwechsel blenden kurz über, besiegte Gegner lösen sich auf.
+  Kamera und Figuren bewegen sich in halben Pixeln, Scrollen wirkt dadurch ruhiger.
+- **Stärken einstellen:** alle Effekte zentral im Block `LOOK` in `src/shared/pixi-scene.js`
+  (z. B. `bloom`, `castShadow`, `fog`, `vignette`, Farbstimmung je Atmosphäre).
+- **Editor:** Das Raster bleibt in der klassischen Grafik. Die **Vorschau** zeigt das HD-Bild
+  (Kennzeichen „HD“ neben der Größe, bei „2×“ in voller Auflösung). Gibt es dort ein Problem,
+  schaltet sie dauerhaft auf „Klassisch“ zurück, der Tooltip nennt den Grund.
+- Spiellogik, Kollision und Kartenformat sind in beiden Darstellungen identisch.
+
 ## Weltübersicht und Spielerkarte
 
 - **Editor:** Das Panel *Weltübersicht* (rechte Spalte) zeigt alle Räume als
@@ -163,7 +204,8 @@ Moorschlund sowie Truhen, Heiltränke und Kohlebecken als Lichtquellen.
 ## Erweitern
 
 - **Tasten und Werte:** `src/game/config.js` (Geschwindigkeit, Rückstoß, Unverwundbarkeit, Angriffe)
-- **Grafik austauschen:** PNG in `assets/` im gleichen Raster überschreiben (siehe `assets/README.md`)
+- **Grafik austauschen:** PNG in `assets/` im gleichen Raster überschreiben, für HD in `assets/hd/` (siehe `assets/README.md`)
+- **Effektstärken:** `LOOK` in `src/shared/pixi-scene.js`
 - **Neues Tile, neue Figur, neues Monster:** siehe `docs/ASSETS.md`
 - **Neues Gegnerverhalten:** `src/game/enemy-ai.js` → `behaviors`
 - **Neuer Dorfbewohner:** Figur in `data/characters.js` + Eintrag in `data/entity-types.js` → `npcs` (Name, Tempo, `leash`, Standardsätze `lines`)
@@ -178,4 +220,4 @@ Moorschlund sowie Truhen, Heiltränke und Kohlebecken als Lichtquellen.
 4. **Dialoge ausbauen:** Gesprächsbäume, Händler, Aufträge, Türen in Häuser (Innenräume als eigene kleine Räume)
 5. **Eingabe:** Gamepad-Unterstützung (Gamepad API), Tastenbelegung im Spiel ändern
 6. **Editor-Komfort:** Rechteck-Werkzeug, Kopieren und Einfügen von Bereichen, Eigenschaften pro Entity (z. B. Truhen-Inhalt), Raumpositionen in der Weltübersicht von Hand verschieben
-7. **Grafik:** Autotiling für Wasser- und Wegkanten, weitere Körper-Templates (Vierbeiner, Flieger), Sprite-Editor für den CharacterRig
+7. **Grafik:** Autotiling für Wasser- und Wegkanten, weitere Körper-Templates (Vierbeiner, Flieger), Sprite-Editor für den CharacterRig, Licht, das von Mauern verdeckt wird
