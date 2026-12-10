@@ -1,0 +1,69 @@
+Eboria
+Copyright (c) 2026 Philipp Kluck
+All rights reserved. / Alle Rechte vorbehalten.
+
+English
+=======
+
+Eboria, including the map editor, its source code, graphics, sprites, tiles,
+pixel font, maps, texts, characters and world, is protected by copyright.
+All rights are reserved by the copyright holder.
+
+You may:
+  - play the game and use the map editor for personal, non-commercial
+    purposes, in particular via the official website
+    (https://kluceka1982.github.io/Eboria-RPG/);
+  - view the source code in the public repository and fork it on GitHub as
+    far as GitHub's Terms of Service allow.
+
+Without prior written permission from the copyright holder you may not:
+  - copy, modify, translate or create derivative works of the game or any of
+    its parts;
+  - publish, distribute, host, sublicense or sell the game or any of its
+    parts, whether modified or not;
+  - use code, graphics, maps, texts or characters of the game in other
+    projects.
+
+Third-party components keep their own licences: vendor/pixi.min.js (PixiJS)
+is licensed under the MIT License (see vendor/pixi.LICENSE.txt).
+
+THE GAME IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE GAME, EXCEPT WHERE
+SUCH LIABILITY CANNOT BE EXCLUDED BY LAW.
+
+Requests for permission: https://github.com/kluceka1982
+
+
+Deutsch
+=======
+
+Eboria ist samt Karteneditor, Quellcode, Grafiken, Sprites, Tiles,
+Pixelschrift, Karten, Texten, Figuren und Spielwelt urheberrechtlich
+geschützt. Alle Rechte liegen beim Rechteinhaber.
+
+Erlaubt ist:
+  - das Spiel zu spielen und den Karteneditor zu nutzen, für private, nicht
+    kommerzielle Zwecke, insbesondere über die offizielle Website
+    (https://kluceka1982.github.io/Eboria-RPG/);
+  - den Quellcode im öffentlichen Repository anzusehen und ihn auf GitHub zu
+    forken, soweit die Nutzungsbedingungen von GitHub das vorsehen.
+
+Ohne vorherige schriftliche Erlaubnis des Rechteinhabers ist es nicht
+gestattet:
+  - das Spiel oder Teile davon zu kopieren, zu verändern, zu übersetzen oder
+    darauf aufbauende Werke zu erstellen;
+  - das Spiel oder Teile davon, verändert oder unverändert, zu veröffentlichen,
+    zu verbreiten, bereitzustellen, unterzulizenzieren oder zu verkaufen;
+  - Code, Grafiken, Karten, Texte oder Figuren des Spiels in anderen
+    Projekten zu verwenden.
+
+Fremde Bestandteile behalten ihre eigene Lizenz: vendor/pixi.min.js (PixiJS)
+steht unter der MIT-Lizenz (siehe vendor/pixi.LICENSE.txt).
+
+DAS SPIEL WIRD OHNE MÄNGELGEWÄHR („WIE BESEHEN“) BEREITGESTELLT. DIE HAFTUNG
+DES RECHTEINHABERS IST AUSGESCHLOSSEN, SOWEIT DAS GESETZLICH ZULÄSSIG IST;
+UNBERÜHRT BLEIBT DIE HAFTUNG FÜR VORSATZ, GROBE FAHRLÄSSIGKEIT SOWIE FÜR
+SCHÄDEN AUS DER VERLETZUNG VON LEBEN, KÖRPER ODER GESUNDHEIT.
+
+Anfragen für eine Erlaubnis: https://github.com/kluceka1982

@@ -232,3 +232,7 @@ Moorschlund sowie Truhen, Heiltränke und Kohlebecken als Lichtquellen.
 5. **Eingabe:** Gamepad-Unterstützung (Gamepad API), Tastenbelegung im Spiel ändern
 6. **Editor-Komfort:** Rechteck-Werkzeug, Kopieren und Einfügen von Bereichen, Eigenschaften pro Entity (z. B. Truhen-Inhalt), Raumpositionen in der Weltübersicht von Hand verschieben
 7. **Grafik:** Autotiling für Wasser- und Wegkanten, weitere Körper-Templates (Vierbeiner, Flieger), Sprite-Editor für den CharacterRig, Licht, das von Mauern verdeckt wird
+
+## Lizenz
+
+Copyright © 2026 Philipp Kluck – **alle Rechte vorbehalten**. Spielen und die Nutzung des Editors sind erlaubt, ebenso das Ansehen des Quellcodes; Kopieren, Verändern, Weitergeben oder Verwenden von Code, Grafik, Karten und Texten in anderen Projekten nur mit schriftlicher Erlaubnis. Einzelheiten in [`LICENSE`](LICENSE). Ausgenommen ist [PixiJS](https://github.com/pixijs/pixijs) in `vendor/` (MIT-Lizenz).
