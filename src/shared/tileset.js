@@ -427,6 +427,98 @@
    * p.opening: 'window' (Bleiglasfenster mit Kerzenlicht) oder 'door' (Holztür).
    */
   GEN.timberWall = function (S, o) {
+    const m = o.mask || 0;
+    // Hauswände sind zwei Tile-Reihen hoch (~64 px, passend zu ~48 px großen Figuren):
+    // Liegt ein Hausteil darunter, ist dies die obere Hälfte, sonst die untere.
+    if (m & 4) return timberUpper(S, o);
+    if (m & 1) return timberLower(S, o);
+    return timberSingle(S, o);
+  };
+
+  const TW = {
+    plaster(S, o, y0, h) {
+      S.noiseFill(0, OY + y0, T, h, 'plaster', { seed: 101, tile: T, scale: 8, base: 4, spread: 1, grainSeed: o.seed, grain: 0.6 });
+    },
+    beam(S, y, h, o2) { S.fillRect(0, OY + y, T, h, 'wood', Object.assign({ shade: 'cylH', tex: true, grain: 'h', contour: true }, o2)); },
+    posts(S, m, y, h) {
+      if (!(m & 8)) S.fillRect(0, OY + y, 4, h, 'wood', { shade: 'cylV', tex: true, grain: 'v', contour: true });
+      if (!(m & 2)) S.fillRect(T - 4, OY + y, 4, h, 'wood', { shade: 'cylV', bias: -1, tex: true, grain: 'v', contour: true });
+    },
+    strut(S, o, y0, y1) {
+      if (o.variant % 2 === 0) {
+        const a = [5, OY + y0], b = [T - 5, OY + y1];
+        S.fillPoly([[a[0] - 1.8, a[1]], [a[0] + 1.8, a[1]], [b[0] + 1.8, b[1]], [b[0] - 1.8, b[1]]], 'wood', { index: 3, tex: true, contour: true });
+        M().rivet(S, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 'wood', 0.5);
+      } else {
+        S.fillRect(14, OY + y0, 4, y1 - y0, 'wood', { shade: 'cylV', tex: true, grain: 'v', contour: true });
+        M().rivet(S, 16, OY + y0 + 2, 'wood', 0.5);
+      }
+    },
+    socle(S, o, rnd) {
+      S.fillRect(0, OY + 25, T, 7, 'stone', { index: 1 });
+      for (let x = rnd.int(-3, 0); x < T; x += 8) block(S, hewn(x + 0.6, OY + 25.6, x + 7.6, OY + 31.6, rnd, 0.4), 'stone', rnd.int(3, 4), o.seed + x, { bevel: 1 });
+    },
+    // Tür: 20 px breit (x 6–26), über beide Hälften ~54 px hoch.
+    door(S, o, y0, y1, part) {
+      const x = 6, w = 20;
+      S.fillRect(x - 2, OY + y0 - (part === 'upper' ? 2 : 0), w + 4, y1 - y0 + (part === 'upper' ? 2 : 0), 'wood', { index: 1 });   // Laibung
+      S.fillRect(x, OY + y0, w, y1 - y0, 'wood', { shade: 'cylV', bias: -1, tex: true, grain: 'v' });
+      for (let k = 1; k < 4; k++) S.fillRect(x + k * 5, OY + y0, 0.6, y1 - y0, 'wood', { index: 0.6 });
+      const band = (hy) => { S.fillRect(x, OY + hy, 13, 2, 'steelDark', { shade: 'cylH', contour: true }); for (const rx of [2, 6.5, 11]) M().rivet(S, x + rx, OY + hy + 1, 'iron', 0.45); };
+      if (part === 'upper') {
+        S.fillRect(x - 3, OY + y0 - 3, w + 6, 3, 'wood', { shade: 'cylH', bias: 1, tex: true, grain: 'h', contour: true });    // Sturz
+        band(y0 + 7);
+      } else {
+        band(y1 - 9);
+        S.fillEllipse(x + 16, OY + y0 + 6, 1.8, 1.8, 'steelDark', { index: 4 }); S.fillEllipse(x + 16, OY + y0 + 6, 0.9, 0.9, 'wood', { index: 1 }); // Türring
+        block(S, [[x - 3, OY + T - 2], [x + w + 3, OY + T - 2], [x + w + 3, OY + T], [x - 3, OY + T]], 'stone', 4, o.seed, { bevel: 0.7 }); // Schwelle
+      }
+    },
+    window(S, x, y, gw, gh) {
+      S.fillRect(x - 2, y - 2, gw + 4, gh + 4, 'wood', { shade: 'bevel', index: 3, contour: true });       // Rahmen
+      S.fillRect(x, y, gw, gh, 'candle', { shade: 'grad', top: 4, bottom: 2 });                            // warmes Licht
+      const inside = (X, Y) => X >= x * S.d && X < (x + gw) * S.d && Y >= y * S.d && Y < (y + gh) * S.d;
+      for (let k = -gh; k < gw; k += 3.5) {                                                                  // Bleiglas: Rautengitter
+        S.hair(x + k, y, x + k + gh, y + gh, (X, Y) => { if (inside(X, Y)) S[S.hd ? '_px' : 'set'](X, Y, col('steelDark', 2)); });
+        S.hair(x + k + gh, y, x + k, y + gh, (X, Y) => { if (inside(X, Y)) S[S.hd ? '_px' : 'set'](X, Y, col('steelDark', 2)); });
+      }
+      const mx = x + Math.floor(gw / 2) - 1;
+      S.fillRect(mx, y, 2, gh, 'wood', { index: 2 });                                                        // Sprosse
+      S.fillRect(x, y + Math.floor(gh / 2), gw, 1.5, 'wood', { index: 2 });                                 // Kämpfer
+      S.set(x + 2, y + 2, col('candle', 5)); S.set(mx + 4, y + 2, col('candle', 5));
+      S.fillRect(x - 3, y + gh + 1, gw + 6, 2, 'wood', { shade: 'cylH', bias: 1, contour: true });          // Fensterbank
+    },
+  };
+
+  /** Obere Wandhälfte: Rähm unter der Traufe, Fenster auf Augenhöhe, Brustriegel. */
+  function timberUpper(S, o) {
+    const p = o.p, rnd = o.rnd, m = o.mask || 0;
+    TW.plaster(S, o, 0, T);
+    if (rnd.chance(0.5)) M().crackLine(S, rnd.range(6, 26), OY + 8, 8, rnd.range(1.2, 2), 'plaster', o.seed + 2, true);
+    S.fillRect(0, OY, T, 3, 'wood', { index: 1 });                                       // Schatten der Traufe
+    S.fillRect(0, OY + 3, T, 2, 'wood', { shade: 'cylH', bias: -1, tex: true, grain: 'h' }); // Rähm
+    TW.beam(S, 23, 3);                                                                     // Brustriegel
+    TW.posts(S, m, 3, T - 3);
+    if (p.opening === 'window') TW.window(S, 8, OY + 8, 16, 12);
+    else if (p.opening === 'door') TW.door(S, o, 10, T, 'upper');
+    else TW.strut(S, o, 5, 23);
+  }
+
+  /** Untere Wandhälfte: Putz mit Feuchte, Schwelle, Bruchsteinsockel. */
+  function timberLower(S, o) {
+    const p = o.p, rnd = o.rnd, m = o.mask || 0;
+    TW.plaster(S, o, 0, T);
+    S.noiseFill(0, OY + 12, T, 10, 'plaster', { seed: 105, tile: T, scale: 4, base: 2, spread: 1, grain: 0.4, alpha: 0.45 });
+    if (rnd.chance(0.5)) M().crackLine(S, rnd.range(6, 26), OY + 4, 9, rnd.range(1.2, 2), 'plaster', o.seed + 2, true);
+    TW.beam(S, 22, 3);                                                                     // Schwelle
+    TW.socle(S, o, rnd);
+    TW.posts(S, m, 0, 25);
+    if (p.opening === 'door') TW.door(S, o, 0, T - 2, 'lower');
+    else TW.strut(S, o, 0, 22);
+  }
+
+  /** Einreihige Wand (ältere Karten): alles in einem Tile, kompakt. */
+  function timberSingle(S, o) {
     const p = o.p, rnd = o.rnd, m = o.mask || 0;
     const E = m & 2, W = m & 8;
     S.noiseFill(0, OY, T, T, 'plaster', { seed: 101, tile: T, scale: 8, base: 4, spread: 1, grainSeed: o.seed, grain: 0.6 });
@@ -473,7 +565,7 @@
       S.fillRect(14, OY + 5, 4, 17, 'wood', { shade: 'cylV', tex: true, grain: 'v', contour: true });
       M().rivet(S, 16, OY + 7, 'wood', 0.5);
     }
-  };
+  }
 
   /* ---------------- Objekt-Generatoren (auf eigene Surface, mit Outline) ---------------- */
 

@@ -111,6 +111,14 @@ Der Dach-Generator kennt `style: 'thatch'` (Strohbündel mit Wulstfirst) und
 Fachwerkwand, Fenster und Tür teilen sich die Gruppe `house`, damit die Eckbalken
 nur an den Hausenden erscheinen. Fenster haben eine Lichtquelle (`light`).
 
+Hauswände sind **zwei Tile-Reihen hoch** (~64 px), damit Türen und Wände zu den ~48 px
+großen Figuren passen. Ein Hausteil mit einem Hausteil darunter zeichnet die obere
+Hälfte (Rähm, Fenster auf Augenhöhe, Türsturz), sonst die untere (Sockel, Schwelle,
+unterer Türteil). Für eine Tür also `house_door` in beide Reihen setzen, Fenster
+(`house_window`) nur in die obere Reihe, darunter `house_wall`. Ein Haus besteht damit
+aus den Dachreihen und zwei Wandreihen. Einreihige Wände funktionieren weiter, wirken
+aber zu klein.
+
 ## Neuer Dorfbewohner
 
 Figur in `data/characters.js` anlegen (ohne `weapon` trägt sie kein Schwert) und in
